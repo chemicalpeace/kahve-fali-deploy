@@ -120,6 +120,7 @@
   }
   // "Not enough ETH": for a draw name the card price, else the amount the wallet asked for
   function fundsMsg(need) {
+    if (S.drawing && S.me && S.me.price === 0n) return t("err.fundsFree");
     const p = S.me && S.me.price > 0n ? S.me.price : S.stats ? S.stats.price : null;
     if (S.drawing && p) return t("err.fundsDraw", { p: FAL.fmtEth(p) });
     return need ? t("err.fundsNeed", { p: FAL.fmtEth(need, 7) }) : t("err.funds");
