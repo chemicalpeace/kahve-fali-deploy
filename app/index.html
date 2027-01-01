@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'sha256-m1DbvMYK/IUGu+IuhTKTzePFXBUvYYbeF+M12yXhl8E='; img-src 'self' data:; font-src 'self'; connect-src 'self' https://base-mainnet.public.blastapi.io https://base-rpc.publicnode.com https://base.drpc.org https://base.gateway.tenderly.co https://mainnet.base.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Coffee Fortune · Pour a coffee, draw your card of the day</title>
 <meta name="description" content="Pour a coffee, settle in and draw one on-chain tarot card a day on Base. First card free. Ownerless contract, fully on-chain art. For entertainment and art only.">
@@ -10,50 +11,18 @@
 <meta property="og:description" content="Pour your coffee. Your card is waiting. One on-chain tarot card a day on Base.">
 <meta property="og:image" content="https://chemicalpeace.github.io/kahve-fali-deploy/app/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<script>
-/* Language before first paint: a manual EN/TR choice (localStorage fal.lang) always wins; otherwise
-   visitors whose timezone is Turkey's get Turkish and everyone else English. The page text ships in
-   English, so a Turkish first paint is held back until app.js has translated it (max 2.5 s). */
-(function () {
-  var d = document.documentElement, l = null, tz = "";
-  try { l = localStorage.getItem("fal.lang"); } catch (e) {}
-  if (l !== "en" && l !== "tr") {
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
-    l = (tz === "Europe/Istanbul" || tz === "Asia/Istanbul" || tz === "Turkey") ? "tr" : "en";
-  }
-  window.FAL_LANG = l; d.lang = l;
-  if (l !== "en") { d.classList.add("i18n-wait"); setTimeout(function () { d.classList.remove("i18n-wait"); }, 2500); }
-})();
-</script>
-<style>html.i18n-wait body { visibility: hidden; }</style>
-<script>
-/* One-time cleanup for returning visitors of the old Driftcrown game that used to live on this domain.
-   Unregisters any service worker, empties the Cache API, asks the server to clear the HTTP cache
-   (sw.js answers with Clear-Site-Data: "cache"), and removes only the old game's own storage keys. */
-(function () {
-  var FLAG = "fal.cleanup.v1";
-  try { if (localStorage.getItem(FLAG)) return; } catch (e) { return; }
-  if (/\.github\.io$/.test(location.hostname)) return; // shared origin: other sites live here
-  var OLD = ["driftcrown.coach.v1", "driftcrown.daily.v1", "driftcrown.guest.v1", "driftcrown.level.v1", "driftcrown.sound", "driftcrown.theme.v1"];
-  try {
-    OLD.forEach(function (k) { localStorage.removeItem(k); sessionStorage.removeItem(k); });
-    for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf("driftcrown.") === 0) localStorage.removeItem(k); }
-  } catch (e) {}
-  var jobs = [];
-  try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
-  try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
-  try { if (window.indexedDB && indexedDB.databases) jobs.push(indexedDB.databases().then(function (ds) { ds.forEach(function (d) { if (d.name && /^driftcrown/i.test(d.name)) indexedDB.deleteDatabase(d.name); }); })); } catch (e) {}
-  try { if (window.fetch) jobs.push(fetch("/sw.js", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.text(); })); } catch (e) {}
-  Promise.all(jobs.map(function (j) { return j.catch(function () {}); })).then(function () { try { localStorage.setItem(FLAG, String(Date.now())); } catch (e) {} });
-})();
-</script>
-<link rel="icon" href="v/6626dffe53/img/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="v/6626dffe53/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="v/6626dffe53/fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v/6626dffe53/css/site.css">
+<meta name="color-scheme" content="dark">
+<!-- Both scripts block on purpose and are small: the dictionary must be in memory before <body> is
+     parsed so the first paint is already in the visitor's language (see the end of i18n.js). -->
+<script src="v/3f05ab890e/js/i18n.js"></script>
+<script src="v/3f05ab890e/js/cleanup.js"></script>
+<link rel="icon" href="v/3f05ab890e/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="v/3f05ab890e/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="v/3f05ab890e/fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v/3f05ab890e/css/site.css">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg class="sprite" width="0" height="0" aria-hidden="true">
   <defs>
     <symbol id="i-star4" viewBox="0 0 20 20"><path d="M10 0L11.6 8.4L20 10L11.6 11.6L10 20L8.4 11.6L0 10L8.4 8.4Z"/></symbol>
     <symbol id="i-crescent" viewBox="0 0 24 24"><path d="M15 3a9 9 0 1 0 6 15.6A7.4 7.4 0 0 1 15 3Z"/></symbol>
@@ -71,6 +40,11 @@
         </g>
       </g>
     </symbol>
+    <symbol id="n-draw" viewBox="0 0 24 24"><path d="M12 2.6l1.8 7.6 7.6 1.8-7.6 1.8L12 21.4l-1.8-7.6L2.6 12l7.6-1.8z"/><path d="M19 3.2v3M17.5 4.7h3" opacity=".7"/></symbol>
+    <symbol id="n-deck" viewBox="0 0 24 24"><rect x="8" y="3.2" width="11.5" height="16.3" rx="1.6"/><path d="M5.4 6.4v12.5a1.9 1.9 0 0 0 1.9 1.9h9.3" opacity=".7"/><path d="M13.75 8.6l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7z"/></symbol>
+    <symbol id="n-spread" viewBox="0 0 24 24"><rect x="2.4" y="7.4" width="5.7" height="9.6" rx="1"/><rect x="9.15" y="4.6" width="5.7" height="9.6" rx="1"/><rect x="15.9" y="7.4" width="5.7" height="9.6" rx="1"/><path d="M5 20.2h14" opacity=".55"/></symbol>
+    <symbol id="n-bazaar" viewBox="0 0 24 24"><path d="M2.8 9.6L4.9 4h14.2l2.1 5.6"/><path d="M2.8 9.6a2.3 2.3 0 0 0 4.6 0a2.3 2.3 0 0 0 4.6 0a2.3 2.3 0 0 0 4.6 0a2.3 2.3 0 0 0 4.6 0"/><path d="M8.6 4l-1.2 5.6M15.4 4l1.2 5.6M12 4v5.6" opacity=".6"/><path d="M4.4 12.4v7.8h15.2v-7.8"/><path d="M9.6 20.2v-4.6h4.8v4.6" opacity=".8"/></symbol>
+    <symbol id="n-chronicle" viewBox="0 0 24 24"><path d="M6.6 3.6h11a2.2 2.2 0 0 1 0 4.4h-1.2"/><path d="M6.6 3.6a2.2 2.2 0 0 0-2.2 2.2v12.4"/><path d="M16.4 6v12.2a2.2 2.2 0 0 1-2.2 2.2H4.4a2.2 2.2 0 0 1-2.2-2.2v-.6h9.8v.6a2.2 2.2 0 0 0 2.2 2.2"/><path d="M7.4 9.4h5.8M7.4 12.4h5.8M7.4 15.2h3.6" opacity=".65"/></symbol>
   </defs>
 </svg>
 
@@ -82,16 +56,13 @@
       <svg class="mark-cup" aria-hidden="true"><use href="#i-cup"/></svg>
       <span class="mark-name">Coffee Fortune</span>
     </a>
-    <div class="nav-wrap" id="nav-wrap">
     <nav class="nav" id="nav" aria-label="Sections">
-      <a href="#draw" data-i18n="nav.draw">The Draw</a>
-      <a href="#deck" data-i18n="nav.deck">Your Deck</a>
-      <a href="#spread" data-i18n="nav.spread">The Spread</a>
-      <a href="#bazaar" data-i18n="nav.bazaar">The Bazaar</a>
-      <a href="#chronicle" data-i18n="nav.chronicle">Lately</a>
+      <a href="#draw"><svg class="ni" aria-hidden="true"><use href="#n-draw"/></svg><span class="nl" data-i18n="nav.draw">The Draw</span><span class="ns" data-i18n="nav.t.draw">Draw</span></a>
+      <a href="#deck"><svg class="ni" aria-hidden="true"><use href="#n-deck"/></svg><span class="nl" data-i18n="nav.deck">Your Deck</span><span class="ns" data-i18n="nav.t.deck">Deck</span></a>
+      <a href="#spread"><svg class="ni" aria-hidden="true"><use href="#n-spread"/></svg><span class="nl" data-i18n="nav.spread">The Spread</span><span class="ns" data-i18n="nav.t.spread">Spread</span></a>
+      <a href="#bazaar"><svg class="ni" aria-hidden="true"><use href="#n-bazaar"/></svg><span class="nl" data-i18n="nav.bazaar">The Bazaar</span><span class="ns" data-i18n="nav.t.bazaar">Bazaar</span></a>
+      <a href="#chronicle"><svg class="ni" aria-hidden="true"><use href="#n-chronicle"/></svg><span class="nl" data-i18n="nav.chronicle">Lately</span><span class="ns" data-i18n="nav.t.chronicle">Lately</span></a>
     </nav>
-    <button type="button" class="nav-more" id="nav-more" tabindex="-1" aria-hidden="true">&rsaquo;</button>
-    </div>
     <div class="top-act">
       <div class="lang" role="group" aria-label="Language">
         <button type="button" data-lang="en">EN</button><span aria-hidden="true">/</span><button type="button" data-lang="tr">TR</button>
@@ -111,9 +82,9 @@
       </div>
       <p class="lede h-lede" data-i18n="hero.lede"></p>
       <dl class="facts h-facts">
-        <div><dt data-i18n="hero.next">Your next card</dt><dd id="f-next">—</dd></div>
-        <div><dt data-i18n="hero.drawn">Cards drawn</dt><dd id="f-drawn">—</dd></div>
-        <div><dt data-i18n="hero.left">Paid cards left</dt><dd id="f-left">—</dd></div>
+        <div><dt data-i18n="hero.next">Your next card</dt><dd id="f-next"><span class="sk" aria-hidden="true"></span></dd></div>
+        <div><dt data-i18n="hero.drawn">Cards drawn</dt><dd id="f-drawn"><span class="sk" aria-hidden="true"></span></dd></div>
+        <div><dt data-i18n="hero.left">Paid cards left</dt><dd id="f-left"><span class="sk" aria-hidden="true"></span></dd></div>
       </dl>
       <div class="cta-row h-cta">
         <button type="button" class="btn btn-gold" id="draw-btn"><span data-i18n="hero.cta">Draw today's card</span></button>
@@ -131,7 +102,7 @@
           </g>
         </svg>
         <div class="flip" id="flip">
-          <div class="face face-back"><img id="img-back" src="v/6626dffe53/img/card-back.svg" alt="Card back: a crescent over an all-seeing eye, awaiting the stars" width="300" height="500"></div>
+          <div class="face face-back"><img id="img-back" src="v/3f05ab890e/img/card-back.svg" alt="Card back: a crescent over an all-seeing eye, awaiting the stars" width="300" height="500"></div>
           <div class="face face-front"><img id="img-front" alt="" width="300" height="500"></div>
         </div>
         <div class="ritual" id="ritual" aria-live="polite">
@@ -310,11 +281,11 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div class="net" id="net" role="status" aria-live="polite" hidden><span class="net-dot" aria-hidden="true"></span><span id="net-txt" data-i18n="net.busy">Network is busy, retrying…</span> <button type="button" id="net-retry" data-i18n="net.retry">Retry now</button></div>
 
-<script src="v/6626dffe53/js/i18n.js"></script>
-<script src="v/6626dffe53/js/cards.js"></script>
-<script src="v/6626dffe53/js/chain.js"></script>
-<script src="v/6626dffe53/js/sky.js"></script>
-<script src="v/6626dffe53/js/app.js"></script>
+<script src="v/3f05ab890e/js/cards.js"></script>
+<script src="v/3f05ab890e/js/chain.js"></script>
+<script src="v/3f05ab890e/js/sky.js"></script>
+<script src="v/3f05ab890e/js/app.js"></script>
 </body>
 </html>

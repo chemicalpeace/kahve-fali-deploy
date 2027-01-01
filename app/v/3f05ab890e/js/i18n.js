@@ -82,6 +82,8 @@ window.FAL_I18N = {
     "toast.listed": "Listed.", "toast.bought": "It's yours.", "toast.revealed": "Revealed.", "toast.done": "Done.",
     "toast.badPrice": "Enter a price above zero.", "toast.badId": "Enter a card number.",
     "toast.rpc": "The network is busy. Trying again in a moment.",
+    "net.busy": "Network is busy, retrying…", "net.retry": "Retry now", "net.loading": "Reading the chain…",
+    "nav.t.draw": "Draw", "nav.t.deck": "Deck", "nav.t.spread": "Spread", "nav.t.bazaar": "Bazaar", "nav.t.chronicle": "Lately",
     "err.TooSoon": "One card a day. Come back tomorrow with a fresh cup.", "err.Underpaid": "Not enough ETH sent for this card.",
     "err.SoldOut": "All 7,777 paid cards have been drawn.", "err.LegendTaken": "The World has already been claimed.",
     "err.DeckIncomplete": "The deck isn't complete yet.", "err.NotOwner": "That card isn't yours.",
@@ -178,6 +180,8 @@ window.FAL_I18N = {
     "toast.listed": "Satışa kondu.", "toast.bought": "Artık senin.", "toast.revealed": "Kartın açıldı.", "toast.done": "Tamam.",
     "toast.badPrice": "Sıfırdan büyük bir fiyat yaz.", "toast.badId": "Bir kart numarası yaz.",
     "toast.rpc": "Ağ biraz yoğun. Birazdan yeniden deniyoruz.",
+    "net.busy": "Ağ biraz yoğun, tekrar deniyorum…", "net.retry": "Şimdi dene", "net.loading": "Zincirden okunuyor…",
+    "nav.t.draw": "Kart Çek", "nav.t.deck": "Destem", "nav.t.spread": "Açılım", "nav.t.bazaar": "Çarşı", "nav.t.chronicle": "Son Kartlar",
     "err.TooSoon": "Günde bir kart. Yarın taze bir kahveyle yine gel.", "err.Underpaid": "Bu kart için gönderilen ETH yetmedi.",
     "err.SoldOut": "7.777 ücretli kartın hepsi çekildi.", "err.LegendTaken": "Dünya'yı başkası çoktan aldı.",
     "err.DeckIncomplete": "Deste henüz tamamlanmadı.", "err.NotOwner": "Bu kart senin değil.",
@@ -193,3 +197,54 @@ window.FAL_I18N = {
     "time.h": "sa", "time.m": "dk", "time.s": "sn",
   },
 };
+
+// ------------------------------------------------------------------ first paint in the right language
+// This file is a blocking <script> in <head>, so this runs before any of <body> is parsed.
+// A manual EN/TR choice (localStorage fal.lang, written only by the EN/TR buttons) always wins;
+// otherwise visitors whose timezone is Turkey's get Turkish and everyone else English.
+// A MutationObserver translates every [data-i18n*] element the moment the parser inserts it.
+// Observer callbacks are microtasks, which run before the browser gets a chance to paint, so the
+// first frame is already in the chosen language, even when slow 3G delivers the HTML in pieces.
+(function () {
+  var d = document.documentElement, l = null, tz = "";
+  try { l = localStorage.getItem("fal.lang"); } catch (e) {}
+  if (l !== "en" && l !== "tr") {
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    l = (tz === "Europe/Istanbul" || tz === "Asia/Istanbul" || tz === "Turkey") ? "tr" : "en";
+  }
+  window.FAL_LANG = l; d.lang = l;
+  var D = window.FAL_I18N;
+  var T = function (k) { return (D[l] && D[l][k] != null) ? D[l][k] : (D.en[k] != null ? D.en[k] : null); };
+  try { if (T("meta.title")) document.title = T("meta.title"); } catch (e) {}
+  var SEL = "[data-i18n],[data-i18n-html],[data-i18n-aria],[data-i18n-title],.lang button";
+  function fix(e) {
+    var k, s;
+    if ((k = e.getAttribute("data-i18n")) != null && (s = T(k)) != null && e.textContent !== s) e.textContent = s;
+    // dictionary markup only (trusted constants in this file, never chain or user data)
+    if ((k = e.getAttribute("data-i18n-html")) != null && (s = T(k)) != null && e.innerHTML !== s) e.innerHTML = s;
+    if ((k = e.getAttribute("data-i18n-aria")) != null && (s = T(k)) != null) e.setAttribute("aria-label", s);
+    if ((k = e.getAttribute("data-i18n-title")) != null && (s = T(k)) != null) e.setAttribute("title", s);
+    if (e.hasAttribute("data-lang") && e.parentNode && e.parentNode.classList && e.parentNode.classList.contains("lang")) e.classList.toggle("on", e.getAttribute("data-lang") === l);
+  }
+  function walk(n) {
+    if (n.nodeType !== 1) return;
+    if (n.matches(SEL)) fix(n);
+    if (n.firstElementChild) { var all = n.querySelectorAll(SEL); for (var i = 0; i < all.length; i++) fix(all[i]); }
+  }
+  if (!window.MutationObserver) { window.FAL_I18N_STOP = function () { walk(d); }; return; }
+  var mo = new MutationObserver(function (recs) {
+    for (var i = 0; i < recs.length; i++) {
+      var r = recs[i];
+      for (var j = 0; j < r.addedNodes.length; j++) walk(r.addedNodes[j]);
+      // the parser may append the rest of an element's text in a later chunk: translate it again
+      var t = r.target && r.target.nodeType === 1 ? r.target.closest("[data-i18n],[data-i18n-html]") : null;
+      if (t) fix(t);
+    }
+  });
+  mo.observe(d, { childList: true, subtree: true });
+  // app.js calls this before it starts writing live text into [data-i18n] elements, so the
+  // observer never "translates back" what the app rendered. DOMContentLoaded is only a backstop.
+  var done = false;
+  window.FAL_I18N_STOP = function () { if (done) return; done = true; walk(d); mo.takeRecords(); mo.disconnect(); };
+  document.addEventListener("DOMContentLoaded", window.FAL_I18N_STOP);
+})();

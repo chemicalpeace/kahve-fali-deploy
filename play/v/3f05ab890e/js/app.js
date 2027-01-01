@@ -4,7 +4,11 @@
   const CARDS = window.FAL_CARDS, I18N = window.FAL_I18N;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  // el() takes plain text (textContent). elH() takes markup and is only ever given strings built
+  // here from the i18n/meanings files with every interpolated value passed through esc().
+  // Nothing read from the chain, a wallet, the URL or an input is ever parsed as HTML.
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const elH = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // assets resolve against this script's own folder, so the page works from any path or versioned folder
@@ -30,7 +34,6 @@
     $$("[data-i18n-title]").forEach((e) => e.setAttribute("title", t(e.dataset.i18nTitle)));
     needMeanings();
     renderAll(); if (S.detail && $("#card-modal").open) renderDetail();
-    document.documentElement.classList.remove("i18n-wait");
   }
   const cardName = (a) => (CARDS[a] ? CARDS[a][S.lang] : "?");
   const orient = (c) => (c.arcana === 21 ? t("card.legend") : c.reversed ? t("card.reversed") : t("card.upright"));
@@ -48,19 +51,19 @@
     const key = [arcana, !!reversed, S.lang, m ? 1 : 0, opts.mine ? 1 : 0].join(":");
     if (host.dataset.key === key) return; host.dataset.key = key;
     host.innerHTML = "";
-    if (!m) { host.appendChild(el("p", "fine mean-wait", esc(t("m.loading")))); needMeanings(); return; }
+    if (!m) { host.appendChild(el("p", "fine mean-wait", t("m.loading"))); needMeanings(); return; }
     const legend = arcana === 21;
     let rev = !!reversed && !legend;
     const kw = el("ul", "kw"); host.appendChild(kw);
     const corr = el("dl", "corr");
-    m.corr.forEach(([k, v]) => { const d = el("div"); d.appendChild(el("dt", null, esc(k))); d.appendChild(el("dd", null, esc(v))); corr.appendChild(d); });
+    m.corr.forEach(([k, v]) => { const d = el("div"); d.appendChild(el("dt", null, k)); d.appendChild(el("dd", null, v)); corr.appendChild(d); });
     host.appendChild(corr);
-    const sym = el("div", "sym"); sym.appendChild(el("p", "eyebrow", esc(t("m.symbol")))); sym.appendChild(el("p", null, esc(m.sym))); host.appendChild(sym);
+    const sym = el("div", "sym"); sym.appendChild(el("p", "eyebrow", t("m.symbol"))); sym.appendChild(el("p", null, m.sym)); host.appendChild(sym);
     let tabs = null;
     if (!legend) {
       tabs = el("div", "otabs"); tabs.setAttribute("role", "tablist");
       [false, true].forEach((r) => {
-        const b = el("button", "otab", esc(t(r ? "m.reversed" : "m.upright")) + (r === !!reversed && opts.mine ? `<small>${esc(t("m.yours"))}</small>` : ""));
+        const b = elH("button", "otab", esc(t(r ? "m.reversed" : "m.upright")) + (r === !!reversed && opts.mine ? `<small>${esc(t("m.yours"))}</small>` : ""));
         b.type = "button"; b.setAttribute("role", "tab"); b.dataset.r = r ? "1" : "0";
         b.addEventListener("click", () => { rev = r; paint(); });
         tabs.appendChild(b);
@@ -72,16 +75,16 @@
     const ftabs = el("div", "ftabs"); ftabs.setAttribute("role", "tablist");
     const fline = el("p", "fline"); fline.setAttribute("role", "tabpanel");
     let fk = "love";
-    ["love", "work", "self"].forEach((k) => { const b = el("button", "ftab", esc(t("m." + k))); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.k = k;
+    ["love", "work", "self"].forEach((k) => { const b = el("button", "ftab", t("m." + k)); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.k = k;
       b.addEventListener("click", () => { fk = k; paint(); }); ftabs.appendChild(b); });
     focus.appendChild(ftabs); focus.appendChild(fline);
     const refl = el("figure", "reflect"); host.appendChild(refl);
     const adv = el("p", "advice"); if (!opts.noAdvice) host.appendChild(adv);
-    host.appendChild(el("p", "fine mean-disc", esc(t("m.disc"))));
+    host.appendChild(el("p", "fine mean-disc", t("m.disc")));
     function paint() {
-      kw.innerHTML = ""; (rev ? m.kwr : m.kw).forEach((w) => kw.appendChild(el("li", null, esc(w))));
+      kw.innerHTML = ""; (rev ? m.kwr : m.kw).forEach((w) => kw.appendChild(el("li", null, w)));
       if (tabs) $$(".otab", tabs).forEach((b) => { const on = (b.dataset.r === "1") === rev; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
-      body.innerHTML = ""; (rev ? m.rev : m.up).forEach((para) => body.appendChild(el("p", null, esc(para))));
+      body.innerHTML = ""; (rev ? m.rev : m.up).forEach((para) => body.appendChild(el("p", null, para)));
       $$(".ftab", ftabs).forEach((b) => { const on = b.dataset.k === fk; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
       fline.textContent = m[fk + (rev ? "R" : "")];
       refl.innerHTML = `<figcaption class="eyebrow">${esc(t("m.reflect"))}</figcaption><blockquote>${esc(m.q)}</blockquote>`;
@@ -118,6 +121,9 @@
 
   // ------------------------------------------------------------ card art (tokenURI, cached)
   const svgMem = new Map(); const queue = []; let active = 0;
+  const IMG_OK = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/;
+  // older builds cached raw SVG text under fal.svg.<id>; drop it (the art is re-read as a data URL)
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.indexOf("fal.svg.") === 0) localStorage.removeItem(k); } } catch (e) {}
   function artFor(card) {
     const key = card.id + (card.revealed ? "r" : "u");
     if (svgMem.has(key)) return svgMem.get(key);
@@ -129,16 +135,16 @@
     while (active < 3 && queue.length) {
       const job = queue.shift(); active++;
       (async () => {
-        const { card } = job; const lsKey = "fal.svg." + card.id;
-        let svg = null;
-        if (card.revealed) { try { svg = localStorage.getItem(lsKey); } catch (e) {} }
-        if (!svg) {
+        const { card } = job; const lsKey = "fal.img." + card.id;
+        let img = null;
+        if (card.revealed) { try { img = localStorage.getItem(lsKey); } catch (e) {} if (img && !IMG_OK.test(img)) img = null; }
+        if (!img) {
           let lastErr;
-          for (let i = 0; i < 3 && !svg; i++) { try { svg = (await R.tokenURI(card.id)).svg; } catch (e) { lastErr = e; await sleep(600 * (i + 1)); } }
-          if (!svg) throw lastErr;
-          if (card.revealed) { try { localStorage.setItem(lsKey, svg); } catch (e) {} }
+          for (let i = 0; i < 3 && !img; i++) { try { img = (await R.tokenURI(card.id)).image; } catch (e) { lastErr = e; await sleep(600 * (i + 1)); } }
+          if (!img) throw lastErr;
+          if (card.revealed) { try { localStorage.setItem(lsKey, img); } catch (e) {} }
         }
-        return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        return img; // data:image/svg+xml;base64,… for <img src>, never inlined into the page
       })().then(job.res, job.rej).finally(() => { active--; pump(); });
     }
   }
@@ -158,13 +164,13 @@
     if (card.revealed) { art.classList.add("open"); art.tabIndex = 0; art.setAttribute("role", "button"); art.setAttribute("aria-label", t("m.read") + " · " + cardName(card.arcana));
       art.addEventListener("click", () => openDetail(card)); art.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(card); } }); }
     const cap = el("figcaption");
-    cap.appendChild(el("h4", null, esc(card.revealed ? cardName(card.arcana) : t("card.unrevealed"))));
+    cap.appendChild(el("h4", null, card.revealed ? cardName(card.arcana) : t("card.unrevealed")));
     const meta = el("div", "meta");
-    meta.appendChild(el("span", null, esc(t("card.no", { id: card.id }))));
-    if (card.revealed) meta.appendChild(el("span", card.reversed ? "" : "g", esc(orient(card))));
-    if (card.free) meta.appendChild(el("span", null, esc(t("card.free"))));
-    if (card.listing && card.listing > 0n && !opts.market) meta.appendChild(el("span", "g", esc(t("card.listed", { p: FAL.fmtEth(card.listing) }))));
-    const who = (k) => el("span", null, esc(t(k, { a: "\u0000" })).replace("\u0000", `<span class="addr">${esc(FAL.short(card.owner))}</span>`));
+    meta.appendChild(el("span", null, t("card.no", { id: card.id })));
+    if (card.revealed) meta.appendChild(el("span", card.reversed ? "" : "g", orient(card)));
+    if (card.free) meta.appendChild(el("span", null, t("card.free")));
+    if (card.listing && card.listing > 0n && !opts.market) meta.appendChild(el("span", "g", t("card.listed", { p: FAL.fmtEth(card.listing) })));
+    const who = (k) => elH("span", null, esc(t(k, { a: "\u0000" })).replace("\u0000", `<span class="addr">${esc(FAL.short(card.owner))}</span>`));
     if (opts.by) meta.appendChild(who("chron.by"));
     if (opts.market) meta.appendChild(who("bazaar.seller"));
     cap.appendChild(meta);
@@ -177,8 +183,18 @@
   // ------------------------------------------------------------ data
   // chain clock: trust the latest block's timestamp over a device clock that may be off
   let skew = 0; const now = () => Date.now() + skew;
+  // When every RPC is struggling the reads fail after their own retries; try again on a gentle
+  // backoff (and from the "Retry now" link) instead of leaving the page half-empty.
+  let retryT = null, retryN = 0;
+  function scheduleRetry() {
+    if (retryT) return;
+    const ms = Math.min(60000, 4000 * 2 ** retryN++);
+    retryT = setTimeout(() => { retryT = null; refreshAll(); }, ms);
+  }
+  function loaded() { retryN = 0; }
   async function loadStats() {
-    try { S.stats = await R.stats(); const d = S.stats.blockTs * 1000 - Date.now(); skew = Math.abs(d) > 30000 ? d : 0; } catch (e) { console.warn(e); }
+    try { S.stats = await R.stats(); const d = S.stats.blockTs * 1000 - Date.now(); skew = Math.abs(d) > 30000 ? d : 0; loaded(); }
+    catch (e) { console.warn(e); if (!e.rpc) scheduleRetry(); }
     renderHero();
   }
   async function loadMe() {
@@ -187,11 +203,11 @@
       S.me = await R.wallet(S.acct);
       S.myCards = await R.cards(S.me.ids);
       S.myCards.sort((a, b) => b.id - a.id);
-    } catch (e) { console.warn(e); }
+    } catch (e) { console.warn(e); if (!e.rpc) scheduleRetry(); }
     renderAll();
   }
   async function loadMarket() {
-    if (!S.stats) return;
+    if (!S.stats) { renderMarket(); renderChron(); return; }
     const n = S.stats.totalDrawn; const ids = []; for (let i = 1; i <= n; i++) ids.push(i);
     try {
       const lp = await FAL.multi(ids.map((id) => ({ data: "0x115bc936" + id.toString(16).padStart(64, "0") })));
@@ -202,7 +218,8 @@
       S.swapCards = new Map((await R.cards([...sid])).map((c) => [c.id, c]));
       const chronIds = []; for (let i = n; i > Math.max(0, n - 14); i--) chronIds.push(i);
       S.chron = await R.cards(chronIds);
-    } catch (e) { console.warn(e); }
+      S.marketLoaded = true;
+    } catch (e) { console.warn(e); if (!e.rpc) scheduleRetry(); }
     renderMarket(); renderSwaps(); renderChron();
   }
   async function refreshAll() { await loadStats(); await Promise.all([loadMe(), loadMarket()]); }
@@ -219,13 +236,15 @@
     const list = $("#wallet-list"); list.innerHTML = "";
     const provs = FAL.allProviders();
     if (S.acct) {
-      const li = el("li"); li.appendChild(el("p", "fine", esc(t("wallet.connected", { a: FAL.short(S.acct) }))));
-      const d = el("button", null, esc(t("wallet.disconnect"))); d.type = "button";
+      const li = el("li"); li.appendChild(el("p", "fine", t("wallet.connected", { a: FAL.short(S.acct) })));
+      const d = el("button", null, t("wallet.disconnect")); d.type = "button";
       d.onclick = () => { FAL.disconnect(); S.acct = null; $("#wallet-modal").close(); renderWallet(); loadMe(); };
       li.appendChild(d); list.appendChild(li);
     } else provs.forEach((p) => {
       const li = el("li"); const b = el("button"); b.type = "button";
-      b.innerHTML = (p.info.icon ? `<img src="${esc(p.info.icon)}" alt="">` : "") + `<span>${esc(p.info.name)}</span>`;
+      // EIP-6963 icons must be data: URIs; anything else (or an SVG with script) is only ever an <img>.
+      if (typeof p.info.icon === "string" && /^data:image\/(svg\+xml|png|jpeg|webp|gif)[;,]/i.test(p.info.icon)) { const im = el("img"); im.alt = ""; im.src = p.info.icon; b.appendChild(im); }
+      b.appendChild(el("span", null, String(p.info.name || "Wallet").slice(0, 60)));
       b.onclick = async () => { $("#wallet-modal").close(); await doConnect(p); };
       li.appendChild(b); list.appendChild(li);
     });
@@ -237,7 +256,7 @@
       if (mobile) {
         const here = location.href.split("#")[0];
         [["Coinbase Wallet · Base app", "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(here)], ["MetaMask", "https://metamask.app.link/dapp/" + here.replace(/^https?:\/\//, "")]]
-          .forEach(([n, u]) => { const li = el("li"); li.innerHTML = `<a href="${esc(u)}" rel="noopener">${esc(n)}</a>`; dl.appendChild(li); });
+          .forEach(([n, u]) => { const li = el("li"); const a = el("a", null, n); a.href = u; a.rel = "noopener"; li.appendChild(a); dl.appendChild(li); });
       }
     }
     $("#wallet-modal").showModal();
@@ -257,18 +276,21 @@
 
   // ------------------------------------------------------------ hero / draw
   function nextDrawAt() { return S.me && S.me.lastDrawAt ? (S.me.lastDrawAt + 86400) * 1000 : 0; }
+  // a fact value with an optional small suffix, as DOM nodes; a soft shimmer while it is unknown
+  function fact(dd, main, small) { dd.textContent = main; dd.removeAttribute("aria-busy"); if (small) { dd.appendChild(document.createTextNode(" ")); dd.appendChild(el("small", null, small)); } }
+  function skel(dd) { if (dd.querySelector(".sk")) return; dd.textContent = ""; dd.setAttribute("aria-busy", "true"); const k = el("span", "sk"); k.setAttribute("aria-hidden", "true"); dd.appendChild(k); }
   function renderHero() {
     const st = S.stats;
-    $("#f-drawn").textContent = st ? st.totalDrawn.toLocaleString(S.lang) : "—";
-    $("#f-left").innerHTML = st ? `${(7777 - st.paidMinted).toLocaleString(S.lang)} <small>${t("hero.of", { n: (7777).toLocaleString(S.lang) })}</small>` : "—";
+    if (st) fact($("#f-drawn"), st.totalDrawn.toLocaleString(S.lang)); else skel($("#f-drawn"));
+    if (st) fact($("#f-left"), (7777 - st.paidMinted).toLocaleString(S.lang), t("hero.of", { n: (7777).toLocaleString(S.lang) })); else skel($("#f-left"));
     const nd = nextDrawAt(); const waiting = nd > now();
     const next = $("#f-next"); const b = $("#draw-btn span");
-    if (!S.acct || !S.me) { next.innerHTML = st ? `${t("hero.free")} <small>${t("hero.then", { p: FAL.fmtEth(st.price) })}</small>` : "—"; b.textContent = t("hero.cta"); }
-    else if (S.me.price === 0n) { next.textContent = t("hero.free"); b.textContent = t("hero.ctaFree"); }
-    else { next.innerHTML = `${FAL.fmtEth(S.me.price)} <small>ETH</small>`; b.textContent = t("hero.ctaPaid", { p: FAL.fmtEth(S.me.price) }); }
+    if (!S.acct || !S.me) { if (st) fact(next, t("hero.free"), t("hero.then", { p: FAL.fmtEth(st.price) })); else skel(next); b.textContent = t("hero.cta"); }
+    else if (S.me.price === 0n) { fact(next, t("hero.free")); b.textContent = t("hero.ctaFree"); }
+    else { fact(next, FAL.fmtEth(S.me.price), "ETH"); b.textContent = t("hero.ctaPaid", { p: FAL.fmtEth(S.me.price) }); }
     $("#draw-btn").disabled = waiting || S.busy || (st && st.paidMinted >= 7777 && S.me && S.me.price > 0n);
     const w = $("#wait"); w.hidden = !waiting; if (waiting) w.textContent = t("hero.wait", { t: fmtLeft(nd - now()) });
-    $("#draw-note").innerHTML = `${esc(t("hero.noteLimit"))} ${esc(t("hero.note"))}` + (!S.me || S.me.price === 0n ? " " + esc(t("hero.noteFree")) : "");
+    $("#draw-note").textContent = `${t("hero.noteLimit")} ${t("hero.note")}` + (!S.me || S.me.price === 0n ? " " + t("hero.noteFree") : "");
   }
   setInterval(() => { if (nextDrawAt()) { const before = $("#draw-btn").disabled; renderHero(); if (before && !$("#draw-btn").disabled) loadMe(); } }, 1000);
 
@@ -302,7 +324,7 @@
   async function revealFlow(id) {
     S.busy = true; stage("busy"); $("#ritual-act").hidden = true;
     const flip = $("#flip"); flip.classList.remove("flipped"); $("#reading").hidden = true;
-    R.tokenURI(id).then((j) => { $("#img-back").src = URL.createObjectURL(new Blob([j.svg], { type: "image/svg+xml" })); }).catch(() => {});
+    R.tokenURI(id).then((j) => { $("#img-back").src = j.image; }).catch(() => {});
     setStep("stars", t("stage.starsHint"));
     let card, asked = false;
     for (let i = 0; i < 600; i++) {
@@ -357,7 +379,7 @@
   function renderDeck() {
     const grid = $("#deck-grid"); grid.innerHTML = "";
     const have = distinct();
-    $("#deck-progress").innerHTML = t("deck.progress", { n: `<b>${have.size}</b>` });
+    $("#deck-progress").innerHTML = esc(t("deck.progress", { n: "\u0001" })).replace("\u0001", `<b>${have.size | 0}</b>`);
     const ticks = $("#ticks77"); if (!ticks.children.length) for (let a = 0; a < 78; a++) { if (a === 21) continue; const i = el("i"); i.dataset.a = a; if (a < 22) i.classList.add("maj"); i.title = CARDS[a].en; ticks.appendChild(i); }
     $$("i", ticks).forEach((i) => { i.classList.toggle("on", have.has(+i.dataset.a)); i.title = cardName(+i.dataset.a); });
 
@@ -471,7 +493,7 @@
   // ------------------------------------------------------------ market + swaps
   function renderMarket() {
     const g = $("#market-grid"); g.innerHTML = "";
-    $("#market-empty").hidden = S.listings.length > 0;
+    emptyOrSkel($("#market-empty"), S.listings.length > 0, "bazaar.none", 0);
     S.listings.forEach((c, i) => {
       const mine = S.acct && c.owner === S.acct;
       const actions = [mine ? btn(t("act.unlist"), "btn-ghost", (b) => act(b, () => FAL.send(TX.unlist(c.id)), t("toast.done")))
@@ -487,12 +509,12 @@
     const me = S.acct; const inc = $("#swaps-in"), out = $("#swaps-out"); inc.innerHTML = ""; out.innerHTML = "";
     const mineIn = me ? S.swaps.filter((s) => s.taker.toLowerCase() === me) : [];
     const mineOut = me ? S.swaps.filter((s) => s.maker.toLowerCase() === me) : [];
-    const nm = (id) => { const c = S.swapCards && S.swapCards.get(Number(id)); return `No. ${id}` + (c && c.revealed ? ` · <em>${esc(cardName(c.arcana))}</em>` : ""); };
-    const line = (s, b) => { const li = el("li"); li.appendChild(el("span", null, t("bazaar.swapLine2", { give: nm(s.give), want: nm(s.want) }))); li.appendChild(b); return li; };
+    const nm = (id) => { const c = S.swapCards && S.swapCards.get(Number(id)); return `No. ${esc(String(BigInt(id)))}` + (c && c.revealed ? ` · <em>${esc(cardName(c.arcana))}</em>` : ""); };
+    const line = (s, b) => { const li = el("li"); li.appendChild(elH("span", null, esc(t("bazaar.swapLine2", { give: "\u0001", want: "\u0002" })).replace("\u0001", nm(s.give)).replace("\u0002", nm(s.want)))); li.appendChild(b); return li; };
     mineIn.forEach((s) => inc.appendChild(line(s, btn(t("bazaar.accept", { f: fee }), "btn-gold btn-sm", (b) => act(b, () => FAL.send(TX.acceptSwap(s.id), S.stats.swapFee), t("toast.done"))))));
     mineOut.forEach((s) => out.appendChild(line(s, btn(t("bazaar.cancelSwap"), "btn-ghost btn-sm", (b) => act(b, () => FAL.send(TX.cancelSwap(s.id)), t("toast.done"))))));
-    if (!mineIn.length) inc.appendChild(el("li", "none", esc(t("bazaar.noSwaps"))));
-    if (!mineOut.length) out.appendChild(el("li", "none", esc(t("bazaar.noSwaps"))));
+    if (!mineIn.length) inc.appendChild(el("li", "none", t("bazaar.noSwaps")));
+    if (!mineOut.length) out.appendChild(el("li", "none", t("bazaar.noSwaps")));
     const sel = $("#swap-give"); const keep = sel.value; sel.innerHTML = "";
     const tradable = S.myCards.filter((c) => c.revealed && !c.free);
     tradable.forEach((c) => { const o = el("option"); o.value = c.id; o.textContent = `No. ${c.id} · ${cardName(c.arcana)}`; sel.appendChild(o); });
@@ -507,14 +529,33 @@
     act(ev.submitter || $("#swap-form button"), () => FAL.send(TX.offerSwap(give, want)), t("toast.done"));
   });
 
+  // before the first successful read: a quiet shimmer (and ghost tiles), never a false "nothing here"
+  function emptyOrSkel(p, has, key, ghosts, grid) {
+    p.classList.toggle("loading", !S.marketLoaded);
+    if (!S.marketLoaded) {
+      p.hidden = false; p.textContent = ""; const k = el("span", "sk sk-line"); k.setAttribute("aria-hidden", "true"); p.appendChild(k); p.appendChild(el("span", "vh", t("net.loading")));
+      if (grid) for (let i = 0; i < ghosts; i++) { const f = el("figure", "tile tile-sk"); f.setAttribute("aria-hidden", "true"); f.appendChild(el("div", "art")); grid.appendChild(f); }
+      if (grid && ghosts) p.hidden = true;
+      return;
+    }
+    p.hidden = has; p.textContent = t(key);
+  }
+
   // ------------------------------------------------------------ chronicle
   function renderChron() {
     const g = $("#chron-grid"); g.innerHTML = "";
-    $("#chron-empty").hidden = S.chron.length > 0;
+    emptyOrSkel($("#chron-empty"), S.chron.length > 0, "chron.none", 6, g);
     S.chron.forEach((c, i) => g.appendChild(tile(c, { i, by: true })));
   }
 
   function renderAll() { renderWallet(); renderHero(); renderDeck(); if (S.spread || S.myCards.length) { if (!S.spread) layout(false); } renderSpread(); renderMarket(); renderSwaps(); renderChron(); renderReading(); }
+
+  // ------------------------------------------------------------ network pill
+  function netUI(busy) {
+    const n = $("#net"); if (!n) return;
+    n.hidden = !busy; document.documentElement.classList.toggle("net-busy", busy);
+    if (busy) $("#net-txt").textContent = t("net.busy");
+  }
 
   // ------------------------------------------------------------ boot
   function dialTicks() {
@@ -528,26 +569,10 @@
     const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) links.forEach((l) => l.classList.toggle("on", l.getAttribute("href") === "#" + x.target.id)); }), { rootMargin: "-45% 0px -50% 0px" });
     $$("main > section").forEach((s) => io.observe(s));
   }
-  // Narrow screens: the nav scrolls sideways; fades + a chevron show when more items hide off either edge.
-  function navFit() {
-    const wrap = $("#nav-wrap"), nav = $("#nav"), more = $("#nav-more"); if (!wrap || !nav) return;
-    const upd = () => {
-      const max = nav.scrollWidth - nav.clientWidth;
-      wrap.classList.toggle("more-l", max > 2 && nav.scrollLeft > 2);
-      wrap.classList.toggle("more-r", max > 2 && nav.scrollLeft < max - 2);
-    };
-    nav.addEventListener("scroll", upd, { passive: true });
-    window.addEventListener("resize", upd);
-    if (more) more.addEventListener("click", () => nav.scrollBy({ left: nav.clientWidth * 0.7, behavior: "smooth" }));
-    // keep the active section's link in view
-    nav.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) a.scrollIntoView({ inline: "nearest", block: "nearest" }); });
-    S.navFit = upd; upd();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(upd);
-  }
-
   async function boot() {
+    if (window.FAL_I18N_STOP) window.FAL_I18N_STOP(); // the first-paint translator hands over to us
     S.lang = pickLang();
-    $$(".lang button").forEach((b) => b.addEventListener("click", () => { S.lang = b.dataset.lang; try { localStorage.setItem("fal.lang", S.lang); } catch (e) {} applyI18n(); if (S.navFit) S.navFit(); }));
+    $$(".lang button").forEach((b) => b.addEventListener("click", () => { S.lang = b.dataset.lang; try { localStorage.setItem("fal.lang", S.lang); } catch (e) {} applyI18n(); }));
     $("#wallet-btn").addEventListener("click", async () => { if (S.acct && !S.chainOk) { try { await FAL.ensureBase(); } catch (e) { fail(e); } return syncChain(); } openWallets(); });
     $("#draw-btn").addEventListener("click", drawFlow);
     $("#claim-btn").addEventListener("click", (ev) => act(ev.currentTarget, () => FAL.send(TX.claimLegend()), t("toast.done")));
@@ -557,10 +582,12 @@
     $("#cm-x").addEventListener("click", () => cm.close());
     cm.addEventListener("click", (e) => { if (e.target === cm) cm.close(); });
     cm.addEventListener("close", () => { S.detail = null; });
-    dialTicks(); navSpy(); navFit();
+    dialTicks(); navSpy();
+    FAL.NET.on(netUI);
+    $("#net-retry").addEventListener("click", () => { clearTimeout(retryT); retryT = null; retryN = 0; refreshAll(); });
     W.onChange = async () => { await syncChain(); loadMe(); };
     W.listeners.push(() => { if ($("#wallet-modal").open && !S.acct) openWallets(); });
-    applyI18n(); if (S.navFit) S.navFit();
+    applyI18n();
     await loadStats();
     try { const a = await FAL.silentReconnect(); if (a) { S.acct = a; await syncChain(); } } catch (e) {}
     await Promise.all([loadMe(), loadMarket()]);

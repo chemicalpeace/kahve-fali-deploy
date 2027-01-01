@@ -4,7 +4,10 @@
   const CFG = {
     chainId: 8453,
     chainHex: "0x2105",
-    rpcs: ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base.drpc.org"],
+    // Public Base RPCs that answer browser CORS preflights and serve the heavy tokenURI eth_call
+    // (checked 2027-01-01). base.llamarpc.com (Cloudflare challenge) and 1rpc.io/base (403) are left
+    // out. Keep this list in sync with connect-src in vercel.json (tools/build_site.py checks it).
+    rpcs: ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base.drpc.org", "https://base-mainnet.public.blastapi.io", "https://base.gateway.tenderly.co"],
     fortune: "0xc0ffEe601F421CE96ec0741AA7E5A58095EB91F8",
     renderer: "0x9960e796f7778c0f44b911af88e38a8ca733bef2",
     tipJar: "0xc0ffeeEeaE47866a44753AB1c6eAcd66d7c00000",
@@ -69,26 +72,77 @@
     return { maker: addrOf(w[0]), give: u(w[1]), want: u(w[2]), giveMoves: u(w[3]), taker: addrOf(w[4]), wantMoves: u(w[5]) };
   }
 
-  // ---------------------------------------------------------------- RPC (public)
-  let rpcIdx = 0, reqId = 1;
-  async function rpc(method, params, tries = 3) {
-    let lastErr;
-    for (let t = 0; t < tries; t++) {
-      const url = CFG.rpcs[rpcIdx % CFG.rpcs.length];
-      try {
-        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: reqId++, method, params }) });
-        if (r.status === 429 || r.status >= 500) throw new Error("rpc " + r.status);
-        const j = await r.json();
-        if (j.error) { const e = new Error(j.error.message || "rpc error"); e.data = j.error.data; e.rpc = true; throw e; }
-        return j.result;
-      } catch (e) {
-        lastErr = e;
-        if (e.rpc) throw e; // a real revert, do not retry elsewhere
-        rpcIdx = (rpcIdx + 1) % CFG.rpcs.length;
-        await new Promise((r) => setTimeout(r, 300 * (t + 1)));
+  // ---------------------------------------------------------------- RPC
+  // Reads prefer the connected wallet's own provider (when it is on Base), then rotate through the
+  // public RPCs: an endpoint that rate-limits (HTTP 429, or JSON-RPC "request limit reached" with
+  // HTTP 200), errors or times out is cooled down with exponential backoff and the next one is tried.
+  // A real revert is never retried. NET.busy tells the UI when reads are struggling.
+  const EP = CFG.rpcs.map((url) => ({ url, until: 0, fails: 0 }));
+  const NET = { busy: false, subs: [], on(f) { this.subs.push(f); } };
+  let busyT = null, reqId = 1, rr = 0;
+  function setBusy(b) {
+    if (b) { clearTimeout(busyT); busyT = null; if (!NET.busy) { NET.busy = true; NET.subs.forEach((f) => f(true)); } }
+    else if (NET.busy && !busyT) busyT = setTimeout(() => { busyT = null; NET.busy = false; NET.subs.forEach((f) => f(false)); }, 600);
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const TRANSIENT = /limit|rate|too many|capacity|timeout|timed out|unavailable|overload|busy|try again|temporar|header not found|internal error|bad gateway|upstream|no response|failed to fetch|network/i;
+  function isRevert(e) {
+    if (!e) return false;
+    if (e.code === 3) return true;
+    const m = String(e.message || "") + " " + (typeof e.data === "string" ? e.data : (e.data && e.data.message) || "");
+    return /revert/i.test(m) || (typeof e.data === "string" && /^0x[0-9a-f]{8}/i.test(e.data)) || (e.data && typeof e.data.data === "string" && /^0x[0-9a-f]{8}/i.test(e.data.data));
+  }
+  // A JSON-RPC error that another node may not give (rate limit, overload) vs one every node gives.
+  const transientRpc = (err) => [-32005, -32011, -32016, -32603, -32097, 429].includes(err.code) || TRANSIENT.test(err.message || "");
+  function pickEndpoint() {
+    const t = Date.now();
+    for (let i = 0; i < EP.length; i++) { const ep = EP[(rr + i) % EP.length]; if (ep.until <= t) { rr = (rr + i) % EP.length; return ep; } }
+    return EP.slice().sort((a, b) => a.until - b.until)[0];
+  }
+  async function post(ep, method, params) {
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const to = setTimeout(() => ac && ac.abort(), method === "eth_call" ? 20000 : 10000);
+    try {
+      const r = await fetch(ep.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: reqId++, method, params }), signal: ac ? ac.signal : undefined, credentials: "omit" });
+      if (!r.ok) { const e = new Error("rpc http " + r.status); e.transient = true; e.retryAfter = parseFloat(r.headers.get("retry-after")) || 0; throw e; }
+      const j = await r.json();
+      if (j.error) {
+        const e = new Error(j.error.message || "rpc error"); e.code = j.error.code; e.data = j.error.data;
+        e.transient = !isRevert(e) && transientRpc(e); e.rpc = !e.transient; throw e;
+      }
+      return j.result;
+    } catch (e) {
+      if (!e.rpc) e.transient = true; // network error, CORS failure, abort/timeout, bad JSON
+      throw e;
+    } finally { clearTimeout(to); }
+  }
+  async function publicRpc(method, params) {
+    let last;
+    for (let a = 0; a < 8; a++) {
+      const ep = pickEndpoint();
+      const wait = ep.until - Date.now();
+      if (wait > 0) await sleep(Math.min(wait, 4000));
+      try { const res = await post(ep, method, params); ep.fails = 0; ep.until = 0; setBusy(false); return res; }
+      catch (e) {
+        last = e;
+        if (!e.transient) throw e; // a real revert or a hard error: every node would say the same
+        ep.fails++;
+        ep.until = Date.now() + Math.max((e.retryAfter || 0) * 1000, Math.min(30000, 1000 * 2 ** ep.fails));
+        rr = (rr + 1) % EP.length;
+        if (a >= 1) setBusy(true);
+        await sleep(Math.min(4000, 200 * 2 ** a) + Math.random() * 200);
       }
     }
-    throw lastErr;
+    setBusy(true);
+    throw last;
+  }
+  const WALLET_READS = new Set(["eth_call", "eth_getBlockByNumber", "eth_blockNumber", "eth_getTransactionReceipt", "eth_getBalance", "eth_estimateGas"]);
+  async function rpc(method, params) {
+    if (W.provider && W.account && W.chainId === CFG.chainId && WALLET_READS.has(method)) {
+      try { const r = await W.provider.request({ method, params }); setBusy(false); return r; }
+      catch (e) { if (isRevert(e)) { e.rpc = true; throw e; } /* the wallet's node had a bad moment: use the public ones */ }
+    }
+    return publicRpc(method, params);
   }
   const call = (data, to = CFG.fortune, heavy = false) => rpc("eth_call", [heavy ? { to, data, gas: CFG.heavyGas } : { to, data }, "latest"]);
 
@@ -152,9 +206,12 @@
     async revealable(id) { return n(strip(await call(enc(SEL.revealable, word(id))))) === 1; },
     async tokenURI(id) {
       const s = decString(await call(enc(SEL.tokenURI, word(id)), CFG.fortune, true));
+      if (!/^data:application\/json;base64,/.test(s)) throw new Error("bad tokenURI");
       const json = JSON.parse(b64utf8(s.split(",")[1]));
-      json.svg = b64utf8(json.image.split(",")[1]);
-      return json;
+      // The art is only ever shown through <img src="data:image/svg+xml...">: an <img> never runs
+      // scripts or loads anything an SVG may contain, so on-chain markup can't touch the page.
+      if (typeof json.image !== "string" || !/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(json.image)) throw new Error("bad image");
+      return { image: json.image };
     },
     async swaps(count) {
       if (!count) return [];
@@ -201,7 +258,7 @@
   }
 
   // ---------------------------------------------------------------- wallets (EIP-6963 + fallback)
-  const W = { providers: [], provider: null, account: null, info: null, listeners: [] };
+  const W = { providers: [], provider: null, account: null, info: null, chainId: null, listeners: [] };
   window.addEventListener("eip6963:announceProvider", (ev) => {
     const d = ev.detail; if (!d || !d.provider || !d.info) return;
     if (!W.providers.find((p) => p.info.uuid === d.info.uuid)) { W.providers.push(d); W.listeners.forEach((f) => f()); }
@@ -221,10 +278,11 @@
     const eth = p.provider;
     const accs = await eth.request({ method: "eth_requestAccounts" });
     W.provider = eth; W.info = p.info; W.account = (accs[0] || "").toLowerCase();
+    try { W.chainId = parseInt(await eth.request({ method: "eth_chainId" }), 16) || null; } catch (e) { W.chainId = null; }
     if (eth.on && !eth.__falHooked) {
       eth.__falHooked = true;
-      eth.on("accountsChanged", (a) => { W.account = (a[0] || "").toLowerCase() || null; if (!W.account) W.provider = null; W.onChange && W.onChange(); });
-      eth.on("chainChanged", () => { W.onChange && W.onChange(); });
+      eth.on("accountsChanged", (a) => { W.account = ((a && a[0]) || "").toLowerCase() || null; if (!W.account) { W.provider = null; W.chainId = null; } W.onChange && W.onChange(); });
+      eth.on("chainChanged", (c) => { W.chainId = parseInt(c, 16) || null; W.onChange && W.onChange(); });
     }
     try { localStorage.setItem("fal.wallet", p.info.uuid === "injected" ? "injected" : p.info.rdns || p.info.name); } catch (e) {}
     return W.account;
@@ -239,8 +297,8 @@
     if (!accs || !accs.length) return null;
     return connect(p);
   }
-  function disconnect() { W.provider = null; W.account = null; try { localStorage.removeItem("fal.wallet"); } catch (e) {} }
-  async function chainId() { return W.provider ? parseInt(await W.provider.request({ method: "eth_chainId" }), 16) : null; }
+  function disconnect() { W.provider = null; W.account = null; W.chainId = null; try { localStorage.removeItem("fal.wallet"); } catch (e) {} }
+  async function chainId() { W.chainId = W.provider ? parseInt(await W.provider.request({ method: "eth_chainId" }), 16) : null; return W.chainId; }
   async function ensureBase() {
     if ((await chainId()) === CFG.chainId) return;
     try {
@@ -291,5 +349,5 @@
   // Display form only (links keep the full checksummed address): lowercase, first 8 + "…" + last 5.
   const short = (a) => { if (!a) return ""; const s = String(a).toLowerCase(); return s.slice(0, 8) + "…" + s.slice(-5); };
 
-  window.FAL = { CFG, R, TX, W, rpc, multi, send, wait, drawnIdFrom, errorName, allProviders, connect, silentReconnect, disconnect, discover, ensureBase, chainId, fmtEth, parseEth, short };
+  window.FAL = { CFG, R, TX, W, NET, rpc, multi, send, wait, drawnIdFrom, errorName, allProviders, connect, silentReconnect, disconnect, discover, ensureBase, chainId, fmtEth, parseEth, short };
 })();
