@@ -270,7 +270,12 @@
   });
   function discover() { try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch (e) {} }
   discover();
+  // Inside a Farcaster client the host's wallet (sdk.wallet.getEthereumProvider(), see fc.js) is the
+  // only one offered; everywhere else: EIP-6963 wallets, then window.ethereum.
+  const FC_INFO = { uuid: "farcaster", name: "Farcaster wallet", icon: "", rdns: "xyz.farcaster.miniapp" };
   function allProviders() {
+    const fc = window.FAL_FC;
+    if (fc && fc.inApp && fc.provider) return [{ info: FC_INFO, provider: fc.provider }];
     const list = W.providers.slice();
     if (!list.length && window.ethereum) {
       const eth = window.ethereum;
@@ -294,6 +299,8 @@
   }
   async function silentReconnect() {
     let pref; try { pref = localStorage.getItem("fal.wallet"); } catch (e) {}
+    const fc = window.FAL_FC;
+    if (fc && fc.inApp && fc.provider) pref = FC_INFO.rdns; // the host already chose the wallet; eth_accounts asks for nothing
     if (!pref) return null;
     await new Promise((r) => setTimeout(r, 250));
     const p = allProviders().find((x) => (pref === "injected" ? x.info.uuid === "injected" : x.info.rdns === pref || x.info.name === pref)) || allProviders()[0];

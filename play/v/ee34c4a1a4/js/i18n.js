@@ -225,13 +225,17 @@ window.FAL_I18N = {
 // ------------------------------------------------------------------ first paint in the right language
 // This file is a blocking <script> in <head>, so this runs before any of <body> is parsed.
 // A manual EN/TR choice (localStorage fal.lang, written only by the EN/TR buttons) always wins;
-// otherwise visitors whose timezone is Turkey's get Turkish and everyone else English.
+// otherwise visitors whose timezone is Turkey's get Turkish and everyone else English, except inside a
+// Farcaster client (iframe / React Native WebView / ?miniApp=true, see fc.js), which defaults to English.
 // A MutationObserver translates every [data-i18n*] element the moment the parser inserts it.
 // Observer callbacks are microtasks, which run before the browser gets a chance to paint, so the
 // first frame is already in the chosen language, even when slow 3G delivers the HTML in pieces.
 (function () {
-  var d = document.documentElement, l = null, tz = "";
+  var d = document.documentElement, l = null, tz = "", fc = false;
+  try { fc = !!window.ReactNativeWebView || window.self !== window.top || /[?&]miniApp=true(&|$)/.test(location.search); } catch (e) { fc = true; }
+  window.FAL_FC_MAYBE = fc;
   try { l = localStorage.getItem("fal.lang"); } catch (e) {}
+  if ((l !== "en" && l !== "tr") && fc) l = "en";
   if (l !== "en" && l !== "tr") {
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
     l = (tz === "Europe/Istanbul" || tz === "Asia/Istanbul" || tz === "Turkey") ? "tr" : "en";

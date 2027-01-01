@@ -20,6 +20,7 @@
     // a saved choice is always a manual one (only the EN/TR buttons write fal.lang); otherwise the
     // <head> script already decided by timezone: Turkey (Europe/Istanbul) -> tr, everywhere else -> en
     let l; try { l = localStorage.getItem("fal.lang"); } catch (e) {}
+    if (l !== "en" && l !== "tr" && window.FAL_FC_MAYBE) l = "en"; // Farcaster client: English unless chosen
     if (l !== "en" && l !== "tr") l = window.FAL_LANG || (/^(Europe|Asia)\/Istanbul$|^Turkey$/.test((Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || "") ? "tr" : "en");
     return l === "tr" ? "tr" : "en";
   }
@@ -625,7 +626,10 @@
     W.onChange = async () => { await syncChain(); loadMe(); };
     W.listeners.push(() => { if ($("#wallet-modal").open && !S.acct) openWallets(); });
     applyI18n();
+    const FC = window.FAL_FC;
+    if (FC) requestAnimationFrame(() => setTimeout(FC.shown, 0)); // Farcaster: hide the host splash after first paint
     await loadStats();
+    if (FC && FC.maybe) await FC.ready; // inside Farcaster the host wallet is the provider (resolves at once elsewhere)
     try { const a = await FAL.silentReconnect(); if (a) { S.acct = a; await syncChain(); } } catch (e) {}
     await Promise.all([loadMe(), loadMarket()]);
     // resume a card drawn in an earlier visit that is still face down

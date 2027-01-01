@@ -1,0 +1,25 @@
+{
+  "accountAssociation": {
+    "header": "PLACEHOLDER_SIGN_WITH_FARCASTER_MANIFEST_TOOL",
+    "payload": "PLACEHOLDER_SIGN_WITH_FARCASTER_MANIFEST_TOOL",
+    "signature": "PLACEHOLDER_SIGN_WITH_FARCASTER_MANIFEST_TOOL"
+  },
+  "miniapp": {
+    "version": "1",
+    "name": "Coffee Fortune",
+    "homeUrl": "https://play.chemicalpeace.com/",
+    "iconUrl": "https://play.chemicalpeace.com/img/icon.png",
+    "splashImageUrl": "https://play.chemicalpeace.com/img/splash.png",
+    "splashBackgroundColor": "#0a0f24",
+    "subtitle": "One tarot card a day on Base",
+    "description": "One on-chain tarot card a day on Base. Your first card is free. Fully on-chain art from an ownerless contract. For entertainment and art only.",
+    "primaryCategory": "entertainment",
+    "tags": ["tarot", "fortune", "onchain", "base", "art"],
+    "heroImageUrl": "https://play.chemicalpeace.com/img/og.png",
+    "tagline": "Pour a coffee. Read the stars.",
+    "ogTitle": "Coffee Fortune",
+    "ogDescription": "One on-chain tarot card a day on Base. Your first card is free.",
+    "ogImageUrl": "https://play.chemicalpeace.com/img/og.png",
+    "requiredChains": ["eip155:8453"]
+  }
+}
