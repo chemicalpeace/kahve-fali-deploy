@@ -13,8 +13,10 @@
 
   // ------------------------------------------------------------ i18n
   function pickLang() {
+    // a saved choice is always a manual one (only the EN/TR buttons write fal.lang); otherwise the
+    // <head> script already decided by timezone: Turkey (Europe/Istanbul) -> tr, everywhere else -> en
     let l; try { l = localStorage.getItem("fal.lang"); } catch (e) {}
-    if (!l) l = /^tr\b/i.test(navigator.language || "") ? "tr" : "en";
+    if (l !== "en" && l !== "tr") l = window.FAL_LANG || (/^(Europe|Asia)\/Istanbul$|^Turkey$/.test((Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || "") ? "tr" : "en");
     return l === "tr" ? "tr" : "en";
   }
   function t(k, v) { let s = (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; }
@@ -25,8 +27,10 @@
     $$("[data-i18n-html]").forEach((e) => (e.innerHTML = t(e.dataset.i18nHtml)));
     $$(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === S.lang));
     $$("[data-i18n-aria]").forEach((e) => e.setAttribute("aria-label", t(e.dataset.i18nAria)));
+    $$("[data-i18n-title]").forEach((e) => e.setAttribute("title", t(e.dataset.i18nTitle)));
     needMeanings();
     renderAll(); if (S.detail && $("#card-modal").open) renderDetail();
+    document.documentElement.classList.remove("i18n-wait");
   }
   const cardName = (a) => (CARDS[a] ? CARDS[a][S.lang] : "?");
   const orient = (c) => (c.arcana === 21 ? t("card.legend") : c.reversed ? t("card.reversed") : t("card.upright"));

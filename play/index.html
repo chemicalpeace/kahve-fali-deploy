@@ -11,6 +11,22 @@
 <meta property="og:image" content="https://play.chemicalpeace.com/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <script>
+/* Language before first paint: a manual EN/TR choice (localStorage fal.lang) always wins; otherwise
+   visitors whose timezone is Turkey's get Turkish and everyone else English. The page text ships in
+   English, so a Turkish first paint is held back until app.js has translated it (max 2.5 s). */
+(function () {
+  var d = document.documentElement, l = null, tz = "";
+  try { l = localStorage.getItem("fal.lang"); } catch (e) {}
+  if (l !== "en" && l !== "tr") {
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    l = (tz === "Europe/Istanbul" || tz === "Asia/Istanbul" || tz === "Turkey") ? "tr" : "en";
+  }
+  window.FAL_LANG = l; d.lang = l;
+  if (l !== "en") { d.classList.add("i18n-wait"); setTimeout(function () { d.classList.remove("i18n-wait"); }, 2500); }
+})();
+</script>
+<style>html.i18n-wait body { visibility: hidden; }</style>
+<script>
 /* One-time cleanup for returning visitors of the old Driftcrown game that used to live on this domain.
    Unregisters any service worker, empties the Cache API, asks the server to clear the HTTP cache
    (sw.js answers with Clear-Site-Data: "cache"), and removes only the old game's own storage keys. */
@@ -31,10 +47,10 @@
   Promise.all(jobs.map(function (j) { return j.catch(function () {}); })).then(function () { try { localStorage.setItem(FLAG, String(Date.now())); } catch (e) {} });
 })();
 </script>
-<link rel="icon" href="v/245b53d0ba/img/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="v/245b53d0ba/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="v/245b53d0ba/fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="v/245b53d0ba/css/site.css">
+<link rel="icon" href="v/6626dffe53/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="v/6626dffe53/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="v/6626dffe53/fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v/6626dffe53/css/site.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -115,7 +131,7 @@
           </g>
         </svg>
         <div class="flip" id="flip">
-          <div class="face face-back"><img id="img-back" src="v/245b53d0ba/img/card-back.svg" alt="Card back: a crescent over an all-seeing eye, awaiting the stars" width="300" height="500"></div>
+          <div class="face face-back"><img id="img-back" src="v/6626dffe53/img/card-back.svg" alt="Card back: a crescent over an all-seeing eye, awaiting the stars" width="300" height="500"></div>
           <div class="face face-front"><img id="img-front" alt="" width="300" height="500"></div>
         </div>
         <div class="ritual" id="ritual" aria-live="polite">
@@ -283,7 +299,7 @@
 
 <dialog class="modal modal-card" id="card-modal" aria-labelledby="cm-name">
   <div class="cm-in">
-    <button type="button" class="cm-x" id="cm-x" aria-label="Close" data-i18n-aria="m.close">&times;</button>
+    <button type="button" class="cm-x" id="cm-x" aria-label="Close" data-i18n-aria="m.close" title="Close" data-i18n-title="m.close"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path class="cx-l" d="M6.6 6.4c3.6 3.5 7.2 7.3 10.8 11.2M17.4 6.4c-3.7 3.6-7.3 7.4-10.8 11.2"/><path class="cx-s" d="M12 1.6l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/></svg></button>
     <div class="cm-art" id="cm-art"></div>
     <div class="cm-body">
       <p class="eyebrow" id="cm-meta"></p>
@@ -295,10 +311,10 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="v/245b53d0ba/js/i18n.js"></script>
-<script src="v/245b53d0ba/js/cards.js"></script>
-<script src="v/245b53d0ba/js/chain.js"></script>
-<script src="v/245b53d0ba/js/sky.js"></script>
-<script src="v/245b53d0ba/js/app.js"></script>
+<script src="v/6626dffe53/js/i18n.js"></script>
+<script src="v/6626dffe53/js/cards.js"></script>
+<script src="v/6626dffe53/js/chain.js"></script>
+<script src="v/6626dffe53/js/sky.js"></script>
+<script src="v/6626dffe53/js/app.js"></script>
 </body>
 </html>

@@ -375,11 +375,43 @@ select option { background: var(--night); }
 .cm-body .mean { margin-top: 22px; }
 .cm-body .kw, .cm-body .corr { justify-content: flex-start; }
 .cm-body .corr > div:first-child { padding-left: 0; }
-.cm-x { position: absolute; top: 10px; right: 12px; z-index: 2; width: 40px; height: 40px; background: var(--night); border: 1px solid var(--gold-dim); color: var(--gold); font-size: 24px; line-height: 1; cursor: pointer; }
-.cm-x:hover { color: var(--ivory); border-color: var(--gold); }
+.cm-x { position: absolute; top: 14px; right: 22px; z-index: 3; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(22, 34, 74, .92), rgba(7, 11, 28, .88)); border: 1px solid var(--gold-dim); color: var(--gold); cursor: pointer;
+  box-shadow: 0 0 0 4px rgba(7, 11, 28, .35), 0 8px 22px -10px rgba(0, 0, 0, .9); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  transition: transform .45s var(--ease), color .25s, border-color .25s, box-shadow .35s; }
+.cm-x svg { overflow: visible; }
+.cm-x .cx-l { fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round; }
+.cm-x .cx-s { fill: currentColor; opacity: .0; transform-origin: 12px 3.6px; transform: scale(.4); transition: opacity .3s, transform .45s var(--ease); }
+.cm-x:hover { color: #f6e3ad; border-color: var(--gold); transform: rotate(90deg); box-shadow: 0 0 0 4px rgba(7, 11, 28, .35), 0 0 18px -2px rgba(226, 194, 117, .45); }
+.cm-x:hover .cx-s, .cm-x:focus-visible .cx-s { opacity: .9; transform: scale(1); }
+.cm-x:active { transform: rotate(90deg) scale(.94); }
+.cm-x:focus { outline: none; }
+.cm-x:focus-visible { outline: 1px solid var(--gold); outline-offset: 4px; color: #f6e3ad; border-color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .cm-x, .cm-x:hover, .cm-x:active { transform: none; } }
+
+/* scrollbars: slim gold thread on night, no white gutter */
+/* Firefox only: in Chromium 121+ these standard props would switch off the ::-webkit-scrollbar styling below */
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-width: thin; scrollbar-color: rgba(226, 194, 117, .42) var(--ink); }
+  .cm-body, .modal, .cm-in { scrollbar-width: thin; scrollbar-color: rgba(226, 194, 117, .45) transparent; }
+}
+::-webkit-scrollbar { width: 10px; height: 10px; background: var(--ink); }
+::-webkit-scrollbar-track { background: linear-gradient(90deg, transparent 4px, rgba(226, 194, 117, .07) 4px, rgba(226, 194, 117, .07) 6px, transparent 6px), var(--ink); }
+::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #e9cf8a, #b8924a) padding-box; border: 3px solid transparent; border-radius: 10px; min-height: 40px; box-shadow: inset 0 0 0 1px rgba(255, 240, 200, .25); }
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #f6e3ad, #d6b264) padding-box; border-width: 2px; }
+::-webkit-scrollbar-thumb:active { background: #f6e3ad padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+.modal ::-webkit-scrollbar, .modal::-webkit-scrollbar { background: transparent; }
+.modal ::-webkit-scrollbar-track, .modal::-webkit-scrollbar-track { background: linear-gradient(90deg, transparent 4px, rgba(226, 194, 117, .1) 4px, rgba(226, 194, 117, .1) 6px, transparent 6px); margin-block: 14px; }
+.cm-body { scrollbar-gutter: stable; }
+.cm-body::-webkit-scrollbar-track { margin-top: 70px; margin-bottom: 14px; }
+.modal-card::-webkit-scrollbar { display: none; }
 @media (max-width: 720px) {
   .modal-card { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; }
-  .cm-in { display: block; max-height: none; height: 100%; overflow-y: auto; }
+  .cm-in { display: block; max-height: none; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .cm-x { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; }
+  .cm-in::-webkit-scrollbar { width: 6px; }
+  .cm-in::-webkit-scrollbar-track { margin-top: 64px; }
   .cm-art { padding: 56px 0 0; width: 46%; margin: 0 auto; }
   .cm-art img { position: static; }
   .cm-body { max-height: none; overflow: visible; padding-top: 22px; text-align: center; }
