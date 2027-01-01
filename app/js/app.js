@@ -22,11 +22,67 @@
     $$("[data-i18n]").forEach((e) => (e.textContent = t(e.dataset.i18n)));
     $$("[data-i18n-html]").forEach((e) => (e.innerHTML = t(e.dataset.i18nHtml)));
     $$(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === S.lang));
-    renderAll();
+    $$("[data-i18n-aria]").forEach((e) => e.setAttribute("aria-label", t(e.dataset.i18nAria)));
+    needMeanings();
+    renderAll(); if (S.detail && $("#card-modal").open) renderDetail();
   }
   const cardName = (a) => (CARDS[a] ? CARDS[a][S.lang] : "?");
   const orient = (c) => (c.arcana === 21 ? t("card.legend") : c.reversed ? t("card.reversed") : t("card.upright"));
-  const meaning = (c) => { const k = CARDS[c.arcana]; return k ? (c.reversed ? k.rev : k.up)[S.lang] : ""; };
+  // ---- meanings (lazy, per language) ----
+  const MM = () => (window.FAL_M && window.FAL_M[S.lang]) || null;
+  const md = (a) => { const m = MM(); return m ? m[a] : null; };
+  function needMeanings() {
+    if (MM()) return;
+    window.FAL_MEANINGS(S.lang).then(() => { renderReading(); renderSpread(); if (S.detail) renderDetail(); }).catch(() => {});
+  }
+  const meaning = (c) => { const m = md(c.arcana); return m ? (c.reversed && c.arcana !== 21 ? m.rev[0] : m.up[0]) : ""; };
+  // One rich block: keywords, correspondences, symbol, orientation body, Love/Work/Self, reflection, advice.
+  function meanBlock(host, arcana, reversed, opts = {}) {
+    const m = md(arcana);
+    const key = [arcana, !!reversed, S.lang, m ? 1 : 0, opts.mine ? 1 : 0].join(":");
+    if (host.dataset.key === key) return; host.dataset.key = key;
+    host.innerHTML = "";
+    if (!m) { host.appendChild(el("p", "fine mean-wait", esc(t("m.loading")))); needMeanings(); return; }
+    const legend = arcana === 21;
+    let rev = !!reversed && !legend;
+    const kw = el("ul", "kw"); host.appendChild(kw);
+    const corr = el("dl", "corr");
+    m.corr.forEach(([k, v]) => { const d = el("div"); d.appendChild(el("dt", null, esc(k))); d.appendChild(el("dd", null, esc(v))); corr.appendChild(d); });
+    host.appendChild(corr);
+    const sym = el("div", "sym"); sym.appendChild(el("p", "eyebrow", esc(t("m.symbol")))); sym.appendChild(el("p", null, esc(m.sym))); host.appendChild(sym);
+    let tabs = null;
+    if (!legend) {
+      tabs = el("div", "otabs"); tabs.setAttribute("role", "tablist");
+      [false, true].forEach((r) => {
+        const b = el("button", "otab", esc(t(r ? "m.reversed" : "m.upright")) + (r === !!reversed && opts.mine ? `<small>${esc(t("m.yours"))}</small>` : ""));
+        b.type = "button"; b.setAttribute("role", "tab"); b.dataset.r = r ? "1" : "0";
+        b.addEventListener("click", () => { rev = r; paint(); });
+        tabs.appendChild(b);
+      });
+      host.appendChild(tabs);
+    }
+    const body = el("div", "mbody"); host.appendChild(body);
+    const focus = el("div", "focus"); host.appendChild(focus);
+    const ftabs = el("div", "ftabs"); ftabs.setAttribute("role", "tablist");
+    const fline = el("p", "fline"); fline.setAttribute("role", "tabpanel");
+    let fk = "love";
+    ["love", "work", "self"].forEach((k) => { const b = el("button", "ftab", esc(t("m." + k))); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.k = k;
+      b.addEventListener("click", () => { fk = k; paint(); }); ftabs.appendChild(b); });
+    focus.appendChild(ftabs); focus.appendChild(fline);
+    const refl = el("figure", "reflect"); host.appendChild(refl);
+    const adv = el("p", "advice"); if (!opts.noAdvice) host.appendChild(adv);
+    host.appendChild(el("p", "fine mean-disc", esc(t("m.disc"))));
+    function paint() {
+      kw.innerHTML = ""; (rev ? m.kwr : m.kw).forEach((w) => kw.appendChild(el("li", null, esc(w))));
+      if (tabs) $$(".otab", tabs).forEach((b) => { const on = (b.dataset.r === "1") === rev; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+      body.innerHTML = ""; (rev ? m.rev : m.up).forEach((para) => body.appendChild(el("p", null, esc(para))));
+      $$(".ftab", ftabs).forEach((b) => { const on = b.dataset.k === fk; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+      fline.textContent = m[fk + (rev ? "R" : "")];
+      refl.innerHTML = `<figcaption class="eyebrow">${esc(t("m.reflect"))}</figcaption><blockquote>${esc(m.q)}</blockquote>`;
+      adv.innerHTML = `<span class="eyebrow">${esc(t("m.advice"))}</span>${esc(m.adv)}`;
+    }
+    paint();
+  }
   const numLabel = (a) => (CARDS[a] && CARDS[a].num ? CARDS[a].num + " · " : "");
 
   // ------------------------------------------------------------ toast + errors
@@ -93,6 +149,8 @@
   function tile(card, opts = {}) {
     const f = el("figure", "tile"); f.style.animationDelay = Math.min(opts.i || 0, 12) * 50 + "ms";
     const art = el("div", "art"); f.appendChild(art); loadArt(card, art);
+    if (card.revealed) { art.classList.add("open"); art.tabIndex = 0; art.setAttribute("role", "button"); art.setAttribute("aria-label", t("m.read") + " · " + cardName(card.arcana));
+      art.addEventListener("click", () => openDetail(card)); art.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(card); } }); }
     const cap = el("figcaption");
     cap.appendChild(el("h4", null, esc(card.revealed ? cardName(card.arcana) : t("card.unrevealed"))));
     const meta = el("div", "meta");
@@ -283,7 +341,8 @@
     $("#r-meta").textContent = numLabel(c.arcana) + t("card.no", { id: c.id });
     $("#r-name").textContent = cardName(c.arcana);
     $("#r-orient").textContent = orient(c);
-    $("#r-text").textContent = meaning(c);
+    const m = md(c.arcana); $("#r-text").textContent = m ? m.adv : "";
+    meanBlock($("#r-mean"), c.arcana, c.reversed, { mine: true, noAdvice: true });
     const a = $("#r-tx"); if (S.lastTx) { a.href = tx(S.lastTx); a.hidden = false; } else a.href = addrUrl(CFG.fortune);
   }
 
@@ -352,6 +411,7 @@
     const msg = $("#spread-msg"), b = $("#spread-btn");
     const slots = $$(".slot"); $("#spread-row").classList.toggle("has", !!S.spread);
     if (!S.spread) {
+      $("#spread-reading").hidden = true;
       slots.forEach((s) => { s.classList.remove("filled"); const sc = $(".slot-card", s); sc.innerHTML = ""; $("strong", s).textContent = ""; $("em", s).textContent = ""; $("p", s).textContent = ""; });
       msg.textContent = n === 0 ? t("spread.need") : n < 3 ? t("spread.need1", { n }) : "";
       b.textContent = t("spread.lay"); b.disabled = n < 3; return;
@@ -360,10 +420,47 @@
     S.spread.forEach((c, i) => {
       const s = slots[i]; s.classList.add("filled"); const sc = $(".slot-card", s);
       if (sc.dataset.id !== String(c.id)) { sc.innerHTML = ""; sc.dataset.id = c.id; loadArtInto(c, sc); }
-      $("strong", s).textContent = cardName(c.arcana); $("em", s).textContent = orient(c); $("p", s).textContent = meaning(c);
+      const m = md(c.arcana); const pos = ["past", "present", "future"][i];
+      $("strong", s).textContent = cardName(c.arcana); $("em", s).textContent = orient(c); $("p", s).innerHTML = m ? (c.reversed && c.arcana !== 21 ? m.kwr : m.kw).slice(0, 3).map((w) => `<span class="nw">${esc(w)}</span>`).join(" · ") : "";
+      const sc2 = $(".slot-card", s); if (!sc2.dataset.click) { sc2.dataset.click = 1; sc2.addEventListener("click", () => { const k = S.spread && S.spread[i]; if (k) openDetail(k); }); }
     });
+    renderSpreadReading();
+  }
+  function renderSpreadReading() {
+    const box = $("#spread-reading"); const sp = S.spread; const M = MM();
+    if (!sp) { box.hidden = true; return; }
+    if (!M) { box.hidden = false; box.innerHTML = `<p class="fine">${esc(t("m.loading"))}</p>`; needMeanings(); return; }
+    const majors = sp.filter((c) => c.arcana < 22).length, revs = sp.filter((c) => c.reversed && c.arcana !== 21).length;
+    const suits = [0, 0, 0, 0]; sp.forEach((c) => { if (c.arcana >= 22) suits[Math.floor((c.arcana - 22) / 14)]++; });
+    let open = majors === 3 ? t("sr.allMajor") : majors === 2 ? t("sr.majors", { n: majors }) : "";
+    if (!open) { const top = suits.indexOf(Math.max(...suits)); open = suits[top] >= 2 ? t("sr.suit" + top) : t("sr.mixed"); }
+    if (revs >= 2) open += " " + t("sr.revMany", { n: t("sr.n" + revs) });
+    const pos = ["past", "present", "future"];
+    let h = `<p class="eyebrow">${esc(t("sr.title"))}</p><p class="sr-open">${esc(open)}</p>`;
+    sp.forEach((c, i) => {
+      const m = M[c.arcana]; const rv = c.reversed && c.arcana !== 21;
+      const extra = rv ? " " + t("sr.rev", { a: m.kwr[0], b: m.kwr[1] }) : "";
+      h += `<div class="sr-step"><p class="sr-h"><span>${esc(t("sr." + pos[i]))}</span> ${esc(cardName(c.arcana))}</p><p>${esc(m[pos[i]] + extra)}</p><p class="sr-self">${esc(rv ? m.selfR : m.self)}</p></div>`;
+    });
+    const mid = M[sp[1].arcana], fut = M[sp[2].arcana];
+    h += `<p class="sr-close">${esc(t("sr.close", { adv: mid.adv.charAt(0).toLocaleLowerCase(S.lang) + mid.adv.slice(1) }))}</p><figure class="reflect"><figcaption class="eyebrow">${esc(t("m.reflect"))}</figcaption><blockquote>${esc(fut.q)}</blockquote></figure>`;
+    h += `<p class="fine mean-disc">${esc(t("m.disc"))}</p>`;
+    box.innerHTML = h; box.hidden = false;
   }
   function loadArtInto(c, holder) { artFor(c).then((u) => { const img = el("img"); img.alt = cardName(c.arcana); img.src = u; holder.appendChild(img); }).catch(() => {}); }
+
+  // ------------------------------------------------------------ card detail
+  function openDetail(card) {
+    S.detail = card; const d = $("#card-modal");
+    const art = $("#cm-art"); art.innerHTML = ""; loadArtInto(card, art);
+    renderDetail(); if (!d.open) d.showModal(); d.scrollTop = 0; $(".cm-body", d).scrollTop = 0;
+  }
+  function renderDetail() {
+    const c = S.detail; if (!c) return;
+    $("#cm-meta").textContent = numLabel(c.arcana) + t("card.no", { id: c.id }) + " · " + orient(c);
+    $("#cm-name").textContent = cardName(c.arcana);
+    meanBlock($("#cm-mean"), c.arcana, c.reversed, { mine: S.myCards.some((x) => x.id === c.id) });
+  }
 
   // ------------------------------------------------------------ market + swaps
   function renderMarket() {
@@ -434,6 +531,10 @@
     $("#claim-btn").addEventListener("click", (ev) => act(ev.currentTarget, () => FAL.send(TX.claimLegend()), t("toast.done")));
     $("#spread-btn").addEventListener("click", () => { layout(!!S.spread); renderSpread(); });
     [["#a-fortune", CFG.fortune], ["#a-renderer", CFG.renderer], ["#a-tip", CFG.tipJar]].forEach(([s, a]) => { const e = $(s); e.href = addrUrl(a); e.textContent = FAL.short(a); e.title = a; });
+    const cm = $("#card-modal");
+    $("#cm-x").addEventListener("click", () => cm.close());
+    cm.addEventListener("click", (e) => { if (e.target === cm) cm.close(); });
+    cm.addEventListener("close", () => { S.detail = null; });
     dialTicks(); navSpy();
     W.onChange = async () => { await syncChain(); loadMe(); };
     W.listeners.push(() => { if ($("#wallet-modal").open && !S.acct) openWallets(); });
@@ -446,5 +547,7 @@
     if (pend && S.acct) { const c = S.myCards.find((x) => x.id === pend); if (c && !c.revealed) revealFlow(pend); else { try { localStorage.removeItem("fal.pending"); } catch (e) {} } }
     setInterval(() => { if (!document.hidden && !S.busy) refreshAll(); }, 45000);
   }
+  // read-only hooks (used by the screenshot tests; they show cards, they never send anything)
+  window.FAL_UI = { openDetail, showReading(card) { S.revealed = card; renderReading(); $("#reading").hidden = false; } };
   boot();
 })();

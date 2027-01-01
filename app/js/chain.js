@@ -288,7 +288,8 @@
     if (!m || (!m[1] && !m[2])) return null;
     return BigInt(m[1] || "0") * 10n ** 18n + BigInt((m[2] || "").padEnd(18, "0"));
   }
-  const short = (a) => (a ? a.slice(0, 6) + "…" + a.slice(-4) : "");
+  // Display form only (links keep the full checksummed address): lowercase, first 8 + "…" + last 5.
+  const short = (a) => { if (!a) return ""; const s = String(a).toLowerCase(); return s.slice(0, 8) + "…" + s.slice(-5); };
 
   window.FAL = { CFG, R, TX, W, rpc, multi, send, wait, drawnIdFrom, errorName, allProviders, connect, silentReconnect, disconnect, discover, ensureBase, chainId, fmtEth, parseEth, short };
 })();
