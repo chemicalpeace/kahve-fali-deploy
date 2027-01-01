@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coffee Fortune · Pour a coffee, draw your card of the day</title>
+<meta name="description" content="Pour a coffee, settle in and draw one on-chain tarot card a day on Base. First card free. Ownerless contract, fully on-chain art. For entertainment and art only.">
+<meta name="theme-color" content="#070b1c">
+<meta property="og:title" content="Coffee Fortune · Kahve Falı">
+<meta property="og:description" content="Pour your coffee. Your card is waiting. One on-chain tarot card a day on Base.">
+<meta property="og:image" content="https://play.chemicalpeace.com/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+/* One-time cleanup for returning visitors of the old Driftcrown game that used to live on this domain.
+   Unregisters any service worker, empties the Cache API, asks the server to clear the HTTP cache
+   (sw.js answers with Clear-Site-Data: "cache"), and removes only the old game's own storage keys. */
+(function () {
+  var FLAG = "fal.cleanup.v1";
+  try { if (localStorage.getItem(FLAG)) return; } catch (e) { return; }
+  if (/\.github\.io$/.test(location.hostname)) return; // shared origin: other sites live here
+  var OLD = ["driftcrown.coach.v1", "driftcrown.daily.v1", "driftcrown.guest.v1", "driftcrown.level.v1", "driftcrown.sound", "driftcrown.theme.v1"];
+  try {
+    OLD.forEach(function (k) { localStorage.removeItem(k); sessionStorage.removeItem(k); });
+    for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf("driftcrown.") === 0) localStorage.removeItem(k); }
+  } catch (e) {}
+  var jobs = [];
+  try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+  try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+  try { if (window.indexedDB && indexedDB.databases) jobs.push(indexedDB.databases().then(function (ds) { ds.forEach(function (d) { if (d.name && /^driftcrown/i.test(d.name)) indexedDB.deleteDatabase(d.name); }); })); } catch (e) {}
+  try { if (window.fetch) jobs.push(fetch("/sw.js", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.text(); })); } catch (e) {}
+  Promise.all(jobs.map(function (j) { return j.catch(function () {}); })).then(function () { try { localStorage.setItem(FLAG, String(Date.now())); } catch (e) {} });
+})();
+</script>
+<link rel="icon" href="v/245b53d0ba/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="v/245b53d0ba/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="v/245b53d0ba/fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="v/245b53d0ba/css/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-star4" viewBox="0 0 20 20"><path d="M10 0L11.6 8.4L20 10L11.6 11.6L10 20L8.4 11.6L0 10L8.4 8.4Z"/></symbol>
+    <symbol id="i-crescent" viewBox="0 0 24 24"><path d="M15 3a9 9 0 1 0 6 15.6A7.4 7.4 0 0 1 15 3Z"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 120 100">
+      <g fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+        <g class="saucer"><ellipse cx="60" cy="86" rx="54" ry="8.5"/><ellipse cx="60" cy="85" rx="29" ry="4" opacity=".6"/><path d="M14 88.5Q60 100 106 88.5" opacity=".6"/></g>
+        <g class="steam" opacity=".7"><path d="M50 24c-4-5 4-8 0-13s4-7 1-10"/><path d="M60 22c-4-5 4-8 0-13s4-7 1-10"/><path d="M70 24c-4-5 4-8 0-13s4-7 1-10"/></g>
+        <g class="cupbody">
+          <ellipse cx="60" cy="30" rx="24" ry="4"/>
+          <path d="M36 30C36 55 44 75 52 80H68C76 75 84 55 84 30"/>
+          <path d="M53 80L55 84H65L67 80"/>
+          <path d="M84 38C97 37 97 60 79 62"/><path d="M83.2 43C90 43 90 55 80.5 57" opacity=".6"/>
+          <path d="M37.5 42Q60 47 82.5 42" opacity=".55"/><path d="M40 52Q60 57 80 52" opacity=".55"/>
+          <g fill="currentColor" stroke="none" opacity=".85"><circle cx="48" cy="47.6" r="1"/><circle cx="60" cy="49.2" r="1.3"/><circle cx="72" cy="47.6" r="1"/></g>
+        </g>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<header class="top">
+  <div class="top-in">
+    <a class="mark" href="#draw" aria-label="Coffee Fortune">
+      <svg class="mark-cup" aria-hidden="true"><use href="#i-cup"/></svg>
+      <span class="mark-name">Coffee Fortune</span>
+    </a>
+    <div class="nav-wrap" id="nav-wrap">
+    <nav class="nav" id="nav" aria-label="Sections">
+      <a href="#draw" data-i18n="nav.draw">The Draw</a>
+      <a href="#deck" data-i18n="nav.deck">Your Deck</a>
+      <a href="#spread" data-i18n="nav.spread">The Spread</a>
+      <a href="#bazaar" data-i18n="nav.bazaar">The Bazaar</a>
+      <a href="#chronicle" data-i18n="nav.chronicle">Lately</a>
+    </nav>
+    <button type="button" class="nav-more" id="nav-more" tabindex="-1" aria-hidden="true">&rsaquo;</button>
+    </div>
+    <div class="top-act">
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en">EN</button><span aria-hidden="true">/</span><button type="button" data-lang="tr">TR</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="wallet-btn" data-i18n="wallet.connect">Connect</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- I · THE DRAW -->
+  <section id="draw" class="hero">
+    <div class="wrap hero-grid">
+      <div class="h-head">
+        <p class="eyebrow" data-i18n="hero.eyebrow">No. I · The Draw</p>
+        <h1 class="display" data-i18n-html="hero.title">Pour your coffee.<br><em>Your card is waiting.</em></h1>
+      </div>
+      <p class="lede h-lede" data-i18n="hero.lede"></p>
+      <dl class="facts h-facts">
+        <div><dt data-i18n="hero.next">Your next card</dt><dd id="f-next">—</dd></div>
+        <div><dt data-i18n="hero.drawn">Cards drawn</dt><dd id="f-drawn">—</dd></div>
+        <div><dt data-i18n="hero.left">Paid cards left</dt><dd id="f-left">—</dd></div>
+      </dl>
+      <div class="cta-row h-cta">
+        <button type="button" class="btn btn-gold" id="draw-btn"><span data-i18n="hero.cta">Draw today's card</span></button>
+        <p class="wait" id="wait" hidden></p>
+      </div>
+      <p class="fine h-note" id="draw-note"></p>
+
+      <div class="stage" id="stage" data-state="idle">
+        <svg class="dial" viewBox="0 0 400 400" aria-hidden="true">
+          <g fill="none" stroke="currentColor">
+            <circle cx="200" cy="200" r="196" stroke-width=".6" opacity=".35"/>
+            <circle cx="200" cy="200" r="184" stroke-width=".4" opacity=".25"/>
+            <g class="ticks" stroke-width=".8" opacity=".5"></g>
+            <circle cx="200" cy="200" r="150" stroke-width=".4" opacity=".18" stroke-dasharray="1 5"/>
+          </g>
+        </svg>
+        <div class="flip" id="flip">
+          <div class="face face-back"><img id="img-back" src="v/245b53d0ba/img/card-back.svg" alt="Card back: a crescent over an all-seeing eye, awaiting the stars" width="300" height="500"></div>
+          <div class="face face-front"><img id="img-front" alt="" width="300" height="500"></div>
+        </div>
+        <div class="ritual" id="ritual" aria-live="polite">
+          <svg class="ritual-cup" aria-hidden="true"><use href="#i-cup"/></svg>
+          <ol class="steps">
+            <li data-step="sign" data-i18n="step.sign">Confirm in your wallet</li>
+            <li data-step="pour" data-i18n="step.pour">Shuffling the deck</li>
+            <li data-step="stars" data-i18n="step.stars">The stars choose</li>
+            <li data-step="reveal" data-i18n="step.reveal">Turning your card</li>
+          </ol>
+          <p class="ritual-hint" id="ritual-hint"></p>
+          <div class="ritual-act" id="ritual-act" hidden>
+            <button type="button" class="btn btn-gold btn-sm" id="reveal-btn" data-i18n="stage.revealBtn">Reveal my card</button>
+            <p class="fine" data-i18n="stage.revealWhy"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <article class="reading" id="reading" hidden aria-live="polite">
+        <p class="eyebrow" id="r-meta"></p>
+        <h2 class="reading-name" id="r-name"></h2>
+        <p class="reading-orient" id="r-orient"></p>
+        <p class="reading-text" id="r-text"></p>
+        <div class="mean" id="r-mean"></div>
+        <p class="reading-links"><a id="r-tx" target="_blank" rel="noopener" data-i18n="card.tx">View on Basescan</a> · <a href="#deck" data-i18n="stage.again">See it in your deck</a></p>
+      </article>
+    </div>
+  </section>
+
+  <!-- II · YOUR DECK -->
+  <section id="deck" class="sec">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="eyebrow" data-i18n="deck.eyebrow">No. II · Your Deck</p>
+        <h2 class="title" data-i18n="deck.title">The cards you keep</h2>
+        <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
+        <p class="lede narrow" data-i18n="deck.lede"></p>
+      </header>
+
+      <div class="deck-top">
+        <div class="progress">
+          <p class="progress-label" id="deck-progress"></p>
+          <div class="ticks77" id="ticks77" aria-hidden="true"></div>
+        </div>
+        <div class="legend panel" id="legend">
+          <p class="eyebrow" data-i18n="deck.legendTitle">XXI · The World</p>
+          <p class="legend-txt" id="legend-txt" data-i18n="deck.legendOpen"></p>
+          <button type="button" class="btn btn-ghost btn-sm" id="claim-btn" hidden data-i18n="deck.claim">Claim The World</button>
+        </div>
+      </div>
+      <div class="deck-tools"><button type="button" class="btn btn-ghost btn-sm" id="reveal-all" hidden></button></div>
+      <div class="grid" id="deck-grid"></div>
+      <p class="empty" id="deck-empty" data-i18n="deck.connect">Connect a wallet to see your deck.</p>
+    </div>
+  </section>
+
+  <!-- III · THE SPREAD -->
+  <section id="spread" class="sec">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="eyebrow" data-i18n="spread.eyebrow">No. III · The Spread</p>
+        <h2 class="title" data-i18n="spread.title">Past, present, what may come</h2>
+        <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
+        <p class="lede narrow" data-i18n="spread.lede"></p>
+      </header>
+      <div class="spread" id="spread-row">
+        <figure class="slot" data-pos="past"><div class="slot-card"></div><figcaption><span class="eyebrow" data-i18n="spread.past">Past</span><strong></strong><em></em><p></p></figcaption></figure>
+        <figure class="slot" data-pos="present"><div class="slot-card"></div><figcaption><span class="eyebrow" data-i18n="spread.present">Present</span><strong></strong><em></em><p></p></figcaption></figure>
+        <figure class="slot" data-pos="future"><div class="slot-card"></div><figcaption><span class="eyebrow" data-i18n="spread.future">What may come</span><strong></strong><em></em><p></p></figcaption></figure>
+      </div>
+      <article class="spread-reading" id="spread-reading" hidden aria-live="polite"></article>
+      <div class="center">
+        <p class="fine" id="spread-msg"></p>
+        <button type="button" class="btn btn-ghost" id="spread-btn" data-i18n="spread.lay">Lay out a spread</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- IV · THE BAZAAR -->
+  <section id="bazaar" class="sec">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="eyebrow" data-i18n="bazaar.eyebrow">No. IV · The Bazaar</p>
+        <h2 class="title" data-i18n="bazaar.title">Cards change hands here only</h2>
+        <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
+        <p class="lede narrow" data-i18n="bazaar.lede"></p>
+      </header>
+      <p class="owed panel" id="owed" hidden><span id="owed-txt"></span> <button type="button" class="btn btn-gold btn-sm" id="withdraw-btn" data-i18n="bazaar.withdraw">Withdraw</button></p>
+      <h3 class="sub" data-i18n="bazaar.listings">For sale</h3>
+      <div class="grid" id="market-grid"></div>
+      <p class="empty" id="market-empty" data-i18n="bazaar.none">Nothing is for sale yet.</p>
+
+      <div class="swaps">
+        <h3 class="sub" data-i18n="bazaar.swaps">Swaps</h3>
+        <p class="fine narrow" id="swaps-lede"></p>
+        <div class="swap-cols">
+          <div class="panel"><p class="eyebrow" data-i18n="bazaar.incoming">Offered to you</p><ul class="swap-list" id="swaps-in"></ul></div>
+          <div class="panel"><p class="eyebrow" data-i18n="bazaar.outgoing">Your offers</p><ul class="swap-list" id="swaps-out"></ul></div>
+          <form class="panel swap-form" id="swap-form">
+            <label><span class="eyebrow" data-i18n="bazaar.give">Your card</span><select id="swap-give"></select></label>
+            <label><span class="eyebrow" data-i18n="bazaar.want">Card No. you want</span><input id="swap-want" inputmode="numeric" pattern="[0-9]*" placeholder="42"></label>
+            <button type="submit" class="btn btn-ghost btn-sm" data-i18n="bazaar.propose">Propose swap</button>
+            <p class="fine" id="swap-note"></p>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- V · CHRONICLE -->
+  <section id="chronicle" class="sec">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="eyebrow" data-i18n="chron.eyebrow">No. V · Lately</p>
+        <h2 class="title" data-i18n="chron.title">Cards drawn lately</h2>
+        <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
+      </header>
+      <div class="grid grid-sm" id="chron-grid"></div>
+      <p class="empty" id="chron-empty" data-i18n="chron.none">No one has drawn a card yet. Care to be the first?</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <svg class="foot-cup" aria-hidden="true"><use href="#i-cup"/></svg>
+    <p class="disc">For fun and art only. Not a real fortune, and not financial advice.</p>
+    <p class="disc tr" lang="tr">Sadece eğlence ve sanat için. Gerçek bir fal değil, yatırım tavsiyesi hiç değil.</p>
+    <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
+    <ul class="addrs">
+      <li><span data-i18n="foot.contract">Contract</span> <a id="a-fortune" target="_blank" rel="noopener"></a></li>
+      <li><span data-i18n="foot.renderer">Renderer</span> <a id="a-renderer" target="_blank" rel="noopener"></a></li>
+      <li><span data-i18n="foot.tipjar">Tip jar</span> <a id="a-tip" target="_blank" rel="noopener"></a></li>
+    </ul>
+    <p class="fine" data-i18n="foot.ownerless"></p>
+  </div>
+</footer>
+
+<dialog class="modal" id="wallet-modal">
+  <form method="dialog" class="modal-in">
+    <p class="eyebrow" data-i18n="wallet.pick">Choose a wallet</p>
+    <ul class="wallets" id="wallet-list"></ul>
+    <div id="wallet-none" hidden>
+      <p class="fine" data-i18n="wallet.none"></p>
+      <p class="fine" id="wallet-none-hint"></p>
+      <ul class="wallets" id="wallet-deeplinks"></ul>
+    </div>
+    <button class="btn btn-ghost btn-sm" value="close" data-i18n="wallet.close">Close</button>
+  </form>
+</dialog>
+
+<dialog class="modal" id="list-modal">
+  <form method="dialog" class="modal-in" id="list-form">
+    <p class="eyebrow" id="list-title"></p>
+    <label><span class="eyebrow" data-i18n="act.price">Price in ETH</span><input id="list-price" inputmode="decimal" placeholder="0.001" autocomplete="off"></label>
+    <p class="fine" id="list-fee"></p>
+    <div class="row">
+      <button class="btn btn-ghost btn-sm" value="cancel" data-i18n="act.cancel">Cancel</button>
+      <button class="btn btn-gold btn-sm" value="ok" id="list-ok" data-i18n="act.confirm">List it</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal modal-card" id="card-modal" aria-labelledby="cm-name">
+  <div class="cm-in">
+    <button type="button" class="cm-x" id="cm-x" aria-label="Close" data-i18n-aria="m.close">&times;</button>
+    <div class="cm-art" id="cm-art"></div>
+    <div class="cm-body">
+      <p class="eyebrow" id="cm-meta"></p>
+      <h3 class="cm-name" id="cm-name"></h3>
+      <div class="mean" id="cm-mean"></div>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="v/245b53d0ba/js/i18n.js"></script>
+<script src="v/245b53d0ba/js/cards.js"></script>
+<script src="v/245b53d0ba/js/chain.js"></script>
+<script src="v/245b53d0ba/js/sky.js"></script>
+<script src="v/245b53d0ba/js/app.js"></script>
+</body>
+</html>

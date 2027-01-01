@@ -7,6 +7,8 @@
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // assets resolve against this script's own folder, so the page works from any path or versioned folder
+  const BASE = ((document.currentScript && document.currentScript.src) || "").replace(/js\/[^/]*$/, "");
   const S = { lang: "en", stats: null, acct: null, chainOk: true, me: null, myCards: [], listings: [], swaps: [], chron: [], busy: false, spread: null };
 
   // ------------------------------------------------------------ i18n
@@ -277,7 +279,7 @@
     if (S.busy) return;
     try { if (!(await needWallet())) return; } catch (e) { return fail(e); }
     S.busy = true; renderHero();
-    const flip = $("#flip"); flip.classList.remove("flipped"); $("#reading").hidden = true; $("#img-back").src = "img/card-back.svg";
+    const flip = $("#flip"); flip.classList.remove("flipped"); $("#reading").hidden = true; $("#img-back").src = BASE + "img/card-back.svg";
     stage("busy"); setStep("sign", t("stage.signHint")); $("#ritual-act").hidden = true;
     let hash;
     try {
@@ -522,10 +524,26 @@
     const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) links.forEach((l) => l.classList.toggle("on", l.getAttribute("href") === "#" + x.target.id)); }), { rootMargin: "-45% 0px -50% 0px" });
     $$("main > section").forEach((s) => io.observe(s));
   }
+  // Narrow screens: the nav scrolls sideways; fades + a chevron show when more items hide off either edge.
+  function navFit() {
+    const wrap = $("#nav-wrap"), nav = $("#nav"), more = $("#nav-more"); if (!wrap || !nav) return;
+    const upd = () => {
+      const max = nav.scrollWidth - nav.clientWidth;
+      wrap.classList.toggle("more-l", max > 2 && nav.scrollLeft > 2);
+      wrap.classList.toggle("more-r", max > 2 && nav.scrollLeft < max - 2);
+    };
+    nav.addEventListener("scroll", upd, { passive: true });
+    window.addEventListener("resize", upd);
+    if (more) more.addEventListener("click", () => nav.scrollBy({ left: nav.clientWidth * 0.7, behavior: "smooth" }));
+    // keep the active section's link in view
+    nav.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) a.scrollIntoView({ inline: "nearest", block: "nearest" }); });
+    S.navFit = upd; upd();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(upd);
+  }
 
   async function boot() {
     S.lang = pickLang();
-    $$(".lang button").forEach((b) => b.addEventListener("click", () => { S.lang = b.dataset.lang; try { localStorage.setItem("fal.lang", S.lang); } catch (e) {} applyI18n(); }));
+    $$(".lang button").forEach((b) => b.addEventListener("click", () => { S.lang = b.dataset.lang; try { localStorage.setItem("fal.lang", S.lang); } catch (e) {} applyI18n(); if (S.navFit) S.navFit(); }));
     $("#wallet-btn").addEventListener("click", async () => { if (S.acct && !S.chainOk) { try { await FAL.ensureBase(); } catch (e) { fail(e); } return syncChain(); } openWallets(); });
     $("#draw-btn").addEventListener("click", drawFlow);
     $("#claim-btn").addEventListener("click", (ev) => act(ev.currentTarget, () => FAL.send(TX.claimLegend()), t("toast.done")));
@@ -535,10 +553,10 @@
     $("#cm-x").addEventListener("click", () => cm.close());
     cm.addEventListener("click", (e) => { if (e.target === cm) cm.close(); });
     cm.addEventListener("close", () => { S.detail = null; });
-    dialTicks(); navSpy();
+    dialTicks(); navSpy(); navFit();
     W.onChange = async () => { await syncChain(); loadMe(); };
     W.listeners.push(() => { if ($("#wallet-modal").open && !S.acct) openWallets(); });
-    applyI18n();
+    applyI18n(); if (S.navFit) S.navFit();
     await loadStats();
     try { const a = await FAL.silentReconnect(); if (a) { S.acct = a; await syncChain(); } } catch (e) {}
     await Promise.all([loadMe(), loadMarket()]);
@@ -547,7 +565,5 @@
     if (pend && S.acct) { const c = S.myCards.find((x) => x.id === pend); if (c && !c.revealed) revealFlow(pend); else { try { localStorage.removeItem("fal.pending"); } catch (e) {} } }
     setInterval(() => { if (!document.hidden && !S.busy) refreshAll(); }, 45000);
   }
-  // read-only hooks (used by the screenshot tests; they show cards, they never send anything)
-  window.FAL_UI = { openDetail, showReading(card) { S.revealed = card; renderReading(); $("#reading").hidden = false; } };
   boot();
 })();
