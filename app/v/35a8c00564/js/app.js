@@ -23,7 +23,7 @@
     if (l !== "en" && l !== "tr") l = window.FAL_LANG || (/^(Europe|Asia)\/Istanbul$|^Turkey$/.test((Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || "") ? "tr" : "en");
     return l === "tr" ? "tr" : "en";
   }
-  function t(k, v) { let s = (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; }
+  function t(k, v) { let s = (I18N[S.lang] && I18N[S.lang][k]) || (/^err\./.test(k) && I18N[S.lang] && I18N[S.lang]["err.generic"]) || I18N.en[k] || k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; }
   function applyI18n() {
     document.documentElement.lang = S.lang;
     document.title = t("meta.title");
@@ -97,16 +97,31 @@
   // ------------------------------------------------------------ toast + errors
   let toastT;
   function toast(msg, err) { const e = $("#toast"); e.textContent = msg; e.className = "toast" + (err ? " err" : ""); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (e.hidden = true), err ? 6500 : 3800); }
+  // Every wallet/RPC error becomes one of our own sentences; the raw text only goes to the console.
   function explain(e) {
-    if (!e) return t("err.generic", { m: "?" });
-    if (e.code === 4001 || e.code === "ACTION_REJECTED" || /user (rejected|denied|cancel)|rejected the request|cancelled/i.test(e.message || "")) return t("toast.rejected");
+    if (!e) return t("err.generic");
+    const msg = (() => { try { return String(e.message || "") + " " + JSON.stringify(e.data || e.error || "") ; } catch (x) { return String(e.message || e); } })();
+    if (e.code === 4001 || e.code === "ACTION_REJECTED" || /user (rejected|denied|cancel)|rejected the request|cancelled|canceled/i.test(msg)) return t("toast.rejected");
+    if (e.code === "FUNDS") return fundsMsg(e.need);
     const n = FAL.errorName(e);
     if (n) { if (n.name === "TooSoon" && n.arg) return t("err.TooSoon") + " (" + fmtLeft(Number(n.arg) * 1000 - now()) + ")"; return t("err." + n.name); }
-    if (/insufficient funds|exceeds balance|gas required exceeds/i.test(JSON.stringify(e.message || e))) return t("err.funds");
+    if (FAL.FUNDS_RE.test(msg)) return fundsMsg(null);
     if (e.message === "tx-failed") return t("toast.failed");
     if (e.message === "tx-timeout") return t("toast.timeout");
-    if (e.message === "wrong-chain") return t("wallet.wrongChain");
-    return t("err.generic", { m: String(e.message || e).slice(0, 120) });
+    if (e.message === "wrong-chain" || e.code === 4902 || /chain|network (changed|mismatch)/i.test(msg) && /switch|wrong|unsupported|unrecognized/i.test(msg)) return t("wallet.wrongChain");
+    if (e.message === "no-wallet" || e.code === 4100 || e.code === 4900) return t("err.noWallet");
+    if (e.code === -32002 || /already pending|request.*pending/i.test(msg)) return t("err.pending");
+    if (/out ?of ?gas|gas limit|intrinsic gas|gas too low|exceeds block gas/i.test(msg)) return t("err.gas");
+    if (/nonce|replacement|underpriced|already known/i.test(msg)) return t("err.nonce");
+    if (/limit|rate|too many|timeout|timed out|fetch|network|unavailable|http|upstream|gateway|-3200[0-9]/i.test(msg) || e.transient) return t("err.network");
+    if (/revert|EVM/i.test(msg)) return t("err.sim");
+    return t("err.generic");
+  }
+  // "Not enough ETH": for a draw name the card price, else the amount the wallet asked for
+  function fundsMsg(need) {
+    const p = S.me && S.me.price > 0n ? S.me.price : S.stats ? S.stats.price : null;
+    if (S.drawing && p) return t("err.fundsDraw", { p: FAL.fmtEth(p) });
+    return need ? t("err.fundsNeed", { p: FAL.fmtEth(need, 7) }) : t("err.funds");
   }
   function fail(e) { console.warn(e); toast(explain(e), true); }
   const rejected = (e) => e && (e.code === 4001 || /user (rejected|denied)|rejected the request/i.test(e.message || ""));
@@ -289,6 +304,10 @@
     else if (S.me.price === 0n) { fact(next, t("hero.free")); b.textContent = t("hero.ctaFree"); }
     else { fact(next, FAL.fmtEth(S.me.price), "ETH"); b.textContent = t("hero.ctaPaid", { p: FAL.fmtEth(S.me.price) }); }
     $("#draw-btn").disabled = waiting || S.busy || (st && st.paidMinted >= 7777 && S.me && S.me.price > 0n);
+    // The 24h cooldown holds for every draw after the first, paid or free (contract: TooSoon is
+    // checked before the price), so while it runs the button is off and says so itself.
+    if (waiting && S.acct) b.textContent = t("hero.ctaWait");
+    $("#draw-btn").classList.toggle("resting", waiting);
     const w = $("#wait"); w.hidden = !waiting; if (waiting) w.textContent = t("hero.wait", { t: fmtLeft(nd - now()) });
     $("#draw-note").textContent = `${t("hero.noteLimit")} ${t("hero.note")}` + (!S.me || S.me.price === 0n ? " " + t("hero.noteFree") : "");
   }
@@ -303,15 +322,26 @@
 
   async function drawFlow() {
     if (S.busy) return;
+    const wasConnected = !!S.acct;
     try { if (!(await needWallet())) return; } catch (e) { return fail(e); }
-    S.busy = true; renderHero();
+    // This click connected the wallet: show the wallet's real state (cooldown, price) and let the
+    // visitor press Draw again. Nothing is estimated or sent as part of connecting.
+    if (!wasConnected) { if (S.me && !(nextDrawAt() > now())) toast(t("wallet.readyDraw")); return; }
+    try { S.me = await R.wallet(S.acct); } catch (e) { return fail(e); }
+    renderHero();
+    if (nextDrawAt() > now()) return toast(t("err.TooSoon") + " (" + fmtLeft(nextDrawAt() - now()) + ")", true);
+    if (S.me.price > 0n) {
+      let bal = null; try { bal = await R.balance(S.acct); } catch (e) {}
+      if (bal !== null && bal < S.me.price) { S.drawing = true; const m = fundsMsg(S.me.price); S.drawing = false; return toast(m, true); }
+    }
+    S.busy = true; S.drawing = true; renderHero();
     const flip = $("#flip"); flip.classList.remove("flipped"); $("#reading").hidden = true; $("#img-back").src = BASE + "img/card-back.svg";
     stage("busy"); setStep("sign", t("stage.signHint")); $("#ritual-act").hidden = true;
     let hash;
     try {
-      S.me = await R.wallet(S.acct);
       hash = await FAL.send(TX.draw(), S.me.price);
-    } catch (e) { S.busy = false; stage("idle"); renderHero(); return rejected(e) ? toast(t("toast.rejected")) : fail(e); }
+    } catch (e) { S.busy = false; stage("idle"); renderHero(); const r = rejected(e) ? toast(t("toast.rejected")) : fail(e); S.drawing = false; return r; }
+    S.drawing = false;
     setStep("pour", t("stage.pourHint"));
     let id;
     try { const rc = await FAL.wait(hash); id = FAL.drawnIdFrom(rc); } catch (e) { S.busy = false; stage("idle"); renderHero(); return fail(e); }
@@ -321,7 +351,7 @@
     await revealFlow(id);
   }
 
-  async function revealFlow(id) {
+  async function revealFlow(id, opts = {}) {
     S.busy = true; stage("busy"); $("#ritual-act").hidden = true;
     const flip = $("#flip"); flip.classList.remove("flipped"); $("#reading").hidden = true;
     R.tokenURI(id).then((j) => { $("#img-back").src = j.image; }).catch(() => {});
@@ -331,7 +361,14 @@
       try { [card] = await R.cards([id]); } catch (e) {}
       if (card && card.revealed) break;
       let ready = false; try { ready = await R.revealable(id); } catch (e) {}
-      if (ready && !asked) {
+      if (ready && !asked && opts.auto === false) {
+        // resumed on a later visit: never send on page load; offer the reveal button instead
+        asked = true; setStep("reveal", t("stage.revealHint")); $("#ritual-act").hidden = false;
+        $("#reveal-btn").onclick = async () => {
+          const b = $("#reveal-btn"); b.classList.add("busy");
+          try { const h = await FAL.send(TX.reveal(id)); S.lastTx = h; await FAL.wait(h); } catch (er) { const n = FAL.errorName(er); if (!(n && n.name === "AlreadyRevealed") && !rejected(er)) fail(er); } finally { b.classList.remove("busy"); }
+        };
+      } else if (ready && !asked) {
         asked = true; setStep("reveal", t("stage.revealHint"));
         try { const h = await FAL.send(TX.reveal(id)); S.lastTx = h; await FAL.wait(h); continue; }
         catch (e) {
@@ -572,7 +609,7 @@
   async function boot() {
     if (window.FAL_I18N_STOP) window.FAL_I18N_STOP(); // the first-paint translator hands over to us
     S.lang = pickLang();
-    $$(".lang button").forEach((b) => b.addEventListener("click", () => { S.lang = b.dataset.lang; try { localStorage.setItem("fal.lang", S.lang); } catch (e) {} applyI18n(); }));
+    $$(".lang button").forEach((b) => b.addEventListener("click", () => { S.lang = b.dataset.lang; try { localStorage.setItem("fal.lang", S.lang); } catch (e) {} $("#toast").hidden = true; applyI18n(); }));
     $("#wallet-btn").addEventListener("click", async () => { if (S.acct && !S.chainOk) { try { await FAL.ensureBase(); } catch (e) { fail(e); } return syncChain(); } openWallets(); });
     $("#draw-btn").addEventListener("click", drawFlow);
     $("#claim-btn").addEventListener("click", (ev) => act(ev.currentTarget, () => FAL.send(TX.claimLegend()), t("toast.done")));
@@ -593,7 +630,7 @@
     await Promise.all([loadMe(), loadMarket()]);
     // resume a card drawn in an earlier visit that is still face down
     let pend; try { pend = +localStorage.getItem("fal.pending"); } catch (e) {}
-    if (pend && S.acct) { const c = S.myCards.find((x) => x.id === pend); if (c && !c.revealed) revealFlow(pend); else { try { localStorage.removeItem("fal.pending"); } catch (e) {} } }
+    if (pend && S.acct) { const c = S.myCards.find((x) => x.id === pend); if (c && !c.revealed) revealFlow(pend, { auto: false }); else { try { localStorage.removeItem("fal.pending"); } catch (e) {} } }
     setInterval(() => { if (!document.hidden && !S.busy) refreshAll(); }, 45000);
   }
   boot();

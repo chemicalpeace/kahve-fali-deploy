@@ -1,5 +1,5 @@
 // Minimal, dependency-free chain layer for Coffee Fortune on Base.
-// Reads go to public RPCs; writes go to the connected wallet.
+// Reads and simulations go to public RPCs; only signed writes go to the connected wallet.
 (function () {
   const CFG = {
     chainId: 8453,
@@ -73,8 +73,7 @@
   }
 
   // ---------------------------------------------------------------- RPC
-  // Reads prefer the connected wallet's own provider (when it is on Base), then rotate through the
-  // public RPCs: an endpoint that rate-limits (HTTP 429, or JSON-RPC "request limit reached" with
+  // Reads rotate through the public RPCs: an endpoint that rate-limits (HTTP 429, or JSON-RPC "request limit reached" with
   // HTTP 200), errors or times out is cooled down with exponential backoff and the next one is tried.
   // A real revert is never retried. NET.busy tells the UI when reads are struggling.
   const EP = CFG.rpcs.map((url) => ({ url, until: 0, fails: 0 }));
@@ -136,13 +135,19 @@
     setBusy(true);
     throw last;
   }
-  const WALLET_READS = new Set(["eth_call", "eth_getBlockByNumber", "eth_blockNumber", "eth_getTransactionReceipt", "eth_getBalance", "eth_estimateGas"]);
+  // Every eth_call and eth_estimateGas goes to the public RPCs, never to the wallet: wallets (Brave
+  // Wallet on Android among them) add `from` = the user and a fee to eth_call, cap its gas, and word
+  // node errors their own way, so a heavy view call (the 100M-gas multicall, tokenURI) from a wallet
+  // with little ETH comes back as "EVM error OutOfFunds / out of gas". The wallet is only asked for
+  // a few light reads, and only as a last resort when every public RPC is struggling; its errors are
+  // swallowed there (the public error is the one reported).
+  const WALLET_FALLBACK = new Set(["eth_blockNumber", "eth_getTransactionReceipt", "eth_getBalance", "eth_getBlockByNumber"]);
   async function rpc(method, params) {
-    if (W.provider && W.account && W.chainId === CFG.chainId && WALLET_READS.has(method)) {
-      try { const r = await W.provider.request({ method, params }); setBusy(false); return r; }
-      catch (e) { if (isRevert(e)) { e.rpc = true; throw e; } /* the wallet's node had a bad moment: use the public ones */ }
+    try { return await publicRpc(method, params); }
+    catch (e) {
+      if (!e.transient || !WALLET_FALLBACK.has(method) || !(W.provider && W.account && W.chainId === CFG.chainId)) throw e;
+      try { const r = await W.provider.request({ method, params }); setBusy(false); return r; } catch (we) { throw e; }
     }
-    return publicRpc(method, params);
   }
   const call = (data, to = CFG.fortune, heavy = false) => rpc("eth_call", [heavy ? { to, data, gas: CFG.heavyGas } : { to, data }, "latest"]);
 
@@ -310,14 +315,26 @@
     }
     if ((await chainId()) !== CFG.chainId) throw new Error("wrong-chain");
   }
-  // Simulate on the public RPC first (catches reverts with a clean reason), then send through the wallet.
+  // Only ever called from a user's click. Checks the balance first (a wallet that can't pay the
+  // value gets a FUNDS error, no estimate is asked for), then simulates on the public RPCs (clean
+  // revert reasons), checks value + gas against the balance, and only then asks the wallet to send.
+  const FUNDS_RE = /insufficient funds|out ?of ?funds|lack ?of ?funds|exceeds (the )?balance|gas required exceeds allowance|insufficient balance|not enough (funds|balance|eth)/i;
+  function fundsError(need, have) { const e = new Error("funds"); e.code = "FUNDS"; e.need = need; e.have = have; return e; }
   async function send(data, value = 0n) {
     if (!W.provider || !W.account) throw new Error("no-wallet");
     await ensureBase();
-    const tx = { from: W.account, to: CFG.fortune, data, value: "0x" + BigInt(value).toString(16) };
+    value = BigInt(value);
+    const have = await R.balance(W.account).catch(() => null);
+    if (have !== null && have < value) throw fundsError(value, have);
+    const tx = { from: W.account, to: CFG.fortune, data, value: "0x" + value.toString(16) };
     let gas;
-    try { gas = BigInt(await rpc("eth_estimateGas", [tx])); } catch (e) { e.sim = true; throw e; }
+    try { gas = BigInt(await rpc("eth_estimateGas", [tx])); }
+    catch (e) { if (FUNDS_RE.test(String(e.message || ""))) throw fundsError(value, have); e.sim = true; throw e; }
     tx.gas = "0x" + ((gas * 13n) / 10n + 10000n).toString(16);
+    if (have !== null) {
+      const price = await rpc("eth_gasPrice", []).then(BigInt).catch(() => 0n);
+      if (have < value + gas * price) throw fundsError(value + gas * price, have);
+    }
     return W.provider.request({ method: "eth_sendTransaction", params: [tx] });
   }
   async function wait(hash, onTick) {
@@ -349,5 +366,5 @@
   // Display form only (links keep the full checksummed address): lowercase, first 8 + "…" + last 5.
   const short = (a) => { if (!a) return ""; const s = String(a).toLowerCase(); return s.slice(0, 8) + "…" + s.slice(-5); };
 
-  window.FAL = { CFG, R, TX, W, NET, rpc, multi, send, wait, drawnIdFrom, errorName, allProviders, connect, silentReconnect, disconnect, discover, ensureBase, chainId, fmtEth, parseEth, short };
+  window.FAL = { FUNDS_RE, CFG, R, TX, W, NET, rpc, multi, send, wait, drawnIdFrom, errorName, allProviders, connect, silentReconnect, disconnect, discover, ensureBase, chainId, fmtEth, parseEth, short };
 })();

@@ -470,3 +470,4 @@ html.net-busy .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .sk, .tile-sk .art { animation: none; } }
 /* a backdrop-filter on the header would make it the containing block of the fixed tab bar */
 @media (max-width: 720px) { .top { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(var(--ink), rgba(7, 11, 28, .96)); } }
+.btn-gold.resting[disabled] { opacity: .8; color: var(--gold); font-style: italic; }
