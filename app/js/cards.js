@@ -29,7 +29,7 @@
     const M = window.FAL_M || {};
     if (M[lang]) return Promise.resolve(M[lang]);
     if (!wait[lang]) wait[lang] = new Promise((res, rej) => {
-      const s = document.createElement("script"); s.src = "js/meanings-" + lang + ".js?v=3"; s.async = true;
+      const s = document.createElement("script"); s.src = "js/meanings-" + lang + ".js?v=4"; s.async = true;
       s.onload = () => (window.FAL_M && window.FAL_M[lang] ? res(window.FAL_M[lang]) : rej(new Error("meanings")));
       s.onerror = () => { delete wait[lang]; rej(new Error("meanings")); };
       document.head.appendChild(s);

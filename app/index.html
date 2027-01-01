@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Coffee Fortune · A tarot card a day, on Base</title>
-<meta name="description" content="One on-chain tarot card a day on Base. First card free. Ownerless contract, fully on-chain art. For entertainment and art only.">
+<title>Coffee Fortune · Pour a coffee, draw your card of the day</title>
+<meta name="description" content="Pour a coffee, settle in and draw one on-chain tarot card a day on Base. First card free. Ownerless contract, fully on-chain art. For entertainment and art only.">
 <meta name="theme-color" content="#070b1c">
 <meta property="og:title" content="Coffee Fortune · Kahve Falı">
-<meta property="og:description" content="Turn the cup. Read the stars. One on-chain tarot card a day on Base.">
+<meta property="og:description" content="Pour your coffee. Your card is waiting. One on-chain tarot card a day on Base.">
 <meta property="og:image" content="https://chemicalpeace.github.io/kahve-fali-deploy/app/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css?v=3">
+<link rel="stylesheet" href="css/site.css?v=4">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -50,7 +50,7 @@
       <a href="#deck" data-i18n="nav.deck">Your Deck</a>
       <a href="#spread" data-i18n="nav.spread">The Spread</a>
       <a href="#bazaar" data-i18n="nav.bazaar">The Bazaar</a>
-      <a href="#chronicle" data-i18n="nav.chronicle">Chronicle</a>
+      <a href="#chronicle" data-i18n="nav.chronicle">Lately</a>
     </nav>
     <div class="top-act">
       <div class="lang" role="group" aria-label="Language">
@@ -67,7 +67,7 @@
     <div class="wrap hero-grid">
       <div class="h-head">
         <p class="eyebrow" data-i18n="hero.eyebrow">No. I · The Draw</p>
-        <h1 class="display" data-i18n-html="hero.title">Turn the cup.<br><em>Read the stars.</em></h1>
+        <h1 class="display" data-i18n-html="hero.title">Pour your coffee.<br><em>Your card is waiting.</em></h1>
       </div>
       <p class="lede h-lede" data-i18n="hero.lede"></p>
       <dl class="facts h-facts">
@@ -98,9 +98,9 @@
           <svg class="ritual-cup" aria-hidden="true"><use href="#i-cup"/></svg>
           <ol class="steps">
             <li data-step="sign" data-i18n="step.sign">Confirm in your wallet</li>
-            <li data-step="pour" data-i18n="step.pour">Pouring the cup</li>
-            <li data-step="stars" data-i18n="step.stars">Awaiting the stars</li>
-            <li data-step="reveal" data-i18n="step.reveal">Turning the card</li>
+            <li data-step="pour" data-i18n="step.pour">Shuffling the deck</li>
+            <li data-step="stars" data-i18n="step.stars">The stars choose</li>
+            <li data-step="reveal" data-i18n="step.reveal">Turning your card</li>
           </ol>
           <p class="ritual-hint" id="ritual-hint"></p>
           <div class="ritual-act" id="ritual-act" hidden>
@@ -207,12 +207,12 @@
   <section id="chronicle" class="sec">
     <div class="wrap">
       <header class="sec-head">
-        <p class="eyebrow" data-i18n="chron.eyebrow">No. V · Chronicle</p>
-        <h2 class="title" data-i18n="chron.title">Recent cups</h2>
+        <p class="eyebrow" data-i18n="chron.eyebrow">No. V · Lately</p>
+        <h2 class="title" data-i18n="chron.title">Cards drawn lately</h2>
         <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
       </header>
       <div class="grid grid-sm" id="chron-grid"></div>
-      <p class="empty" id="chron-empty" data-i18n="chron.none">The first card has not been drawn yet.</p>
+      <p class="empty" id="chron-empty" data-i18n="chron.none">No one has drawn a card yet. Care to be the first?</p>
     </div>
   </section>
 </main>
@@ -220,8 +220,8 @@
 <footer class="foot">
   <div class="wrap">
     <svg class="foot-cup" aria-hidden="true"><use href="#i-cup"/></svg>
-    <p class="disc">For entertainment and art only. Not a real fortune, not financial advice.</p>
-    <p class="disc tr" lang="tr">Yalnızca eğlence ve sanat içindir. Gerçek bir fal değildir, yatırım tavsiyesi değildir.</p>
+    <p class="disc">For fun and art only. Not a real fortune, and not financial advice.</p>
+    <p class="disc tr" lang="tr">Sadece eğlence ve sanat için. Gerçek bir fal değil, yatırım tavsiyesi hiç değil.</p>
     <div class="rule" aria-hidden="true"><svg><use href="#i-star4"/></svg></div>
     <ul class="addrs">
       <li><span data-i18n="foot.contract">Contract</span> <a id="a-fortune" target="_blank" rel="noopener"></a></li>
@@ -271,10 +271,10 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="js/i18n.js?v=3"></script>
-<script src="js/cards.js?v=3"></script>
-<script src="js/chain.js?v=3"></script>
-<script src="js/sky.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/i18n.js?v=4"></script>
+<script src="js/cards.js?v=4"></script>
+<script src="js/chain.js?v=4"></script>
+<script src="js/sky.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>
