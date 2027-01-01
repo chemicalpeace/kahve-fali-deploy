@@ -21,11 +21,11 @@
       "base",
       "art"
     ],
-    "heroImageUrl": "https://play.chemicalpeace.com/img/og.png",
+    "heroImageUrl": "https://play.chemicalpeace.com/img/og.jpg",
     "tagline": "Pour a coffee. Read the stars.",
     "ogTitle": "Coffee Fortune",
     "ogDescription": "One on-chain tarot card a day on Base. Your first card is free.",
-    "ogImageUrl": "https://play.chemicalpeace.com/img/og.png",
+    "ogImageUrl": "https://play.chemicalpeace.com/img/og.jpg",
     "requiredChains": [
       "eip155:8453"
     ]
