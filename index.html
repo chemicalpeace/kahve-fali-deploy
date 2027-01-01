@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coffee Fortune · Kurulum</title>
+<style>
+body{margin:0;background:#0b1430;color:#e9dfc0;font:16px/1.5 system-ui,sans-serif;padding:20px}
+h1{color:#e2c275;font-size:22px;margin:0 0 4px}
+.box{background:#111d45;border:1px solid #e2c27555;border-radius:14px;padding:14px;margin:12px 0}
+button{background:#e2c275;color:#0b1430;border:0;border-radius:12px;padding:14px 18px;font-size:17px;font-weight:700;width:100%;margin-top:8px}
+button:disabled{opacity:.4}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #ffffff14;padding:6px 0;font-size:14px}
+.ok{color:#8fe3a0}.wait{color:#e2c275}.bad{color:#ff8a8a}
+small{color:#a99f86}
+</style></head><body>
+<h1>☕ Coffee Fortune kurulumu</h1>
+<small>Base ağı · 17 işlem · her birini cüzdanında sen onaylarsın. Kartlar ve kontrat sahipsiz; kimse sonradan değiştiremez.</small>
+<div class="box" id="info">Cüzdan bağlı değil.</div>
+<button id="connect">1) Cüzdanı bağla</button>
+<button id="go" disabled>2) Kuruluma başla</button>
+<div class="box" id="list"></div>
+<script>
+const FACTORY="0x4e59b44847b379578588920cA78FbF26c0B4956C", BASE="0x2105";
+let txs=[], acct=null, eth=window.ethereum;
+const $=id=>document.getElementById(id);
+const fmt=w=>(Number(BigInt(w))/1e18).toFixed(7)+" ETH";
+async function rpc(m,p=[]){return eth.request({method:m,params:p})}
+async function hasCode(a){const c=await rpc("eth_getCode",[a,"latest"]);return c&&c!=="0x"&&c!=="0x0"}
+function draw(st){ $("list").innerHTML=txs.map((t,i)=>`<div class="row"><span>${i+1}. ${t.label}</span><span class="${st[i]=='✓'?'ok':st[i]=='✗'?'bad':'wait'}">${st[i]||'…'}</span></div>`).join("") }
+let st=[];
+async function refresh(){
+  const gp=BigInt(await rpc("eth_gasPrice")), bal=BigInt(await rpc("eth_getBalance",[acct,"latest"]));
+  st=[]; let need=0n;
+  for(const t of txs){ const d=await hasCode(t.addr); st.push(d?'✓':''); if(!d) need+=BigInt(Math.round(t.gas/1.15)); }
+  draw(st);
+  const cost=need*gp, gwei=Number(gp)/1e9;
+  $("info").innerHTML=`Hesap: ${acct.slice(0,6)}…${acct.slice(-4)}<br>Bakiye: ${fmt(bal)}<br>Gas: ${gwei.toFixed(4)} gwei<br>Kalan tahmini ücret: ~${fmt(cost)} (+ çok küçük L1 ücreti)`+
+   (gwei>0.0068?`<br><b class="bad">Gas şu an yüksek, sakinleşince dene.</b>`:"")+
+   (bal<cost*105n/100n?`<br><b class="bad">Bakiye yetmeyebilir.</b>`:"");
+  $("go").disabled = st.every(s=>s=='✓');
+  if(st.every(s=>s=='✓')) $("info").innerHTML+=`<br><b class="ok">Hepsi kurulu! Kontrat: ${txs[16].addr}</b>`;
+}
+$("connect").onclick=async()=>{
+  if(!eth){alert("Cüzdan bulunamadı. Bu sayfayı Brave tarayıcıda aç.");return}
+  [acct]=await rpc("eth_requestAccounts");
+  try{await rpc("wallet_switchEthereumChain",[{chainId:BASE}])}catch(e){alert("Cüzdanda Base ağını seç.");return}
+  txs=await (await fetch("txs.json")).json(); await refresh();
+};
+$("go").onclick=async()=>{
+  $("go").disabled=true;
+  for(let i=0;i<txs.length;i++){
+    const t=txs[i]; if(await hasCode(t.addr)){st[i]='✓';draw(st);continue}
+    st[i]='onay bekliyor';draw(st);
+    try{
+      const h=await rpc("eth_sendTransaction",[{from:acct,to:FACTORY,data:t.data,gas:"0x"+t.gas.toString(16)}]);
+      st[i]='gönderildi';draw(st);
+      for(let k=0;k<90;k++){const r=await rpc("eth_getTransactionReceipt",[h]); if(r){ if(r.status!=="0x1") throw new Error("işlem başarısız"); break} await new Promise(r=>setTimeout(r,2000))}
+      if(!(await hasCode(t.addr))) throw new Error("adres boş kaldı");
+      st[i]='✓';draw(st);
+    }catch(e){st[i]='✗';draw(st);alert("Durdu: "+(e.message||e)+"\nTekrar basınca kaldığı yerden devam eder.");break}
+  }
+  await refresh();
+};
+</script></body></html>
